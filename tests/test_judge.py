@@ -53,3 +53,59 @@ def test_pick_reference_uses_majority_and_skips_truncated():
 def test_qwk():
     assert qwk([1, 2, 3, 4, 5], [1, 2, 3, 4, 5]) == pytest.approx(1.0)
     assert qwk([1, 1, 5, 5], [5, 5, 1, 1]) < 0
+
+
+# --- request building and caching (fake client: nothing is sent) ---
+import asyncio
+from types import SimpleNamespace
+
+from votedistill import judge
+
+
+class FakeClient:
+    """Records each request and the order requests start and finish; answers like a max_tokens stop."""
+    def __init__(self):
+        self.requests, self.events = [], []
+        self.messages = self.beta = SimpleNamespace(parse=self.parse)
+        self.beta.messages = self.messages
+
+    async def parse(self, **req):
+        i = len(self.requests)
+        self.requests.append(req)
+        self.events.append(("start", i))
+        await asyncio.sleep(0)
+        self.events.append(("end", i))
+        usage = SimpleNamespace(input_tokens=10, output_tokens=5, cache_read_input_tokens=0,
+                                cache_creation_input_tokens=0)
+        return SimpleNamespace(usage=usage, model=req["model"], stop_reason="max_tokens", parsed_output=None)
+
+
+def _args(samples):
+    return SimpleNamespace(model=judge.DEFAULT_MODEL, effort="medium", samples=samples, concurrency=8, budget=20.0,
+                           fallback_model="none", eval="x.jsonl")
+
+
+def _rec(item):
+    return {"item": item, "gold": "3", "preds": ["3", "4"], "correct": [True, False], "truncated": [False, False],
+            "language": ["sw", "sw"], "outputs": ["jibu ni 3", "jibu ni 4"]}
+
+
+def test_rubric_is_cached_and_item_block_only_with_several_samples():
+    for samples, item_cached in [(1, False), (2, True), (0, True)]:
+        c = FakeClient()
+        asyncio.run(judge.judge_one(c, _args(samples), "ITEM BLOCK", _rec(0), 0))
+        req = c.requests[0]
+        assert req["system"][0]["text"] == judge.RUBRIC
+        assert req["system"][0]["cache_control"] == {"type": "ephemeral"}
+        assert ("cache_control" in req["messages"][0]["content"][0]) == item_cached
+        assert "cache_control" not in req["messages"][0]["content"][1]   # the judged output is never cached
+
+
+def test_first_request_runs_alone_before_the_rest(tmp_path, monkeypatch):
+    c = FakeClient()
+    monkeypatch.setattr(judge, "make_client", lambda args: c)
+    plan = [(_rec(i), [0]) for i in range(5)]
+    blocks = {i: f"ITEM {i}" for i in range(5)}
+    asyncio.run(judge.run_async(_args(1), plan, blocks, tmp_path / "out.jsonl", set()))
+    assert c.events[:2] == [("start", 0), ("end", 0)]   # finished before any other request started
+    assert len(c.requests) == 5

@@ -313,14 +313,18 @@ async def judge_one(client, args, block, rec, k):
     base = {"item": rec["item"], "sample": k, "gold": rec["gold"], "pred": rec["preds"][k],
             "rule_correct": bool(rec["correct"][k]), "truncated": rec["truncated"][k], "lid": rec["language"][k],
             "judge_model": args.model, "effort": args.effort, "rubric": RUBRIC_ID, "eval_file": str(args.eval)}
+    # Prompt caching. The rubric is the same for every request of every run, so it carries the main breakpoint:
+    # after the first request writes it, every other request reads it at 0.1x the input price. The item block gets
+    # a second breakpoint only when several samples of the item are judged (with 1 sample per item it would be
+    # written at 1.25x and never read; the 2026-11-20 pilot had 0 cache reads for that reason).
+    item = {"type": "text", "text": block}
+    if args.samples != 1:
+        item["cache_control"] = {"type": "ephemeral"}
     request = dict(
         model=args.model,
         max_tokens=16000,
-        system=RUBRIC,
-        messages=[{"role": "user", "content": [
-            # cached per item: all judged samples of one item share this prefix
-            {"type": "text", "text": block, "cache_control": {"type": "ephemeral"}},
-            {"type": "text", "text": student_block(rec["outputs"][k])}]}],
+        system=[{"type": "text", "text": RUBRIC, "cache_control": {"type": "ephemeral"}}],
+        messages=[{"role": "user", "content": [item, {"type": "text", "text": student_block(rec["outputs"][k])}]}],
         output_config={"effort": args.effort},
         output_format=Judgment,
     )
@@ -382,7 +386,9 @@ async def run_async(args, plan, blocks, out_path, done):
             await one(rec, ks[0])
             await asyncio.gather(*(one(rec, k) for k in ks[1:]))
 
-    await asyncio.gather(*(per_item(r, ks) for r, ks in plan))
+    if plan:   # one item alone first: its request writes the shared rubric cache entry that all later requests read
+        await per_item(*plan[0])
+        await asyncio.gather(*(per_item(r, ks) for r, ks in plan[1:]))
     return totals
 
 

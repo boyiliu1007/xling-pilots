@@ -1,0 +1,52 @@
+### L0
+200 items x up to 1 samples; 20 already judged; 180 requests to send; budget $4.00 (list price)
+finished: {'ok': 176, 'cost': 1.886155499999999, 'error': 4}
+mean cost per judgment $0.0107 (list price). Projected cost of one run over all 200 items: 1 sample/item $2, 2 samples/item $4, 3 samples/item $6, 4 samples/item $9
+some requests failed; re-run the same command to retry only those
+### L3-voteshort__gsm8k-mt3k__exact__s42
+200 items x up to 1 samples; 20 already judged; 180 requests to send; budget $4.00 (list price)
+finished: {'ok': 172, 'cost': 2.318883, 'refusal': 1, 'error': 7}
+mean cost per judgment $0.0134 (list price). Projected cost of one run over all 200 items: 1 sample/item $3, 2 samples/item $5, 3 samples/item $8, 4 samples/item $11
+some requests failed; re-run the same command to retry only those
+### grpo__gsm8k-mt3k__exact__votelidref-lr5e-6-q16-steps300__s42
+200 items x up to 1 samples; 20 already judged; 180 requests to send; budget $4.00 (list price)
+finished: {'ok': 175, 'cost': 1.6195109999999997, 'error': 5}
+mean cost per judgment $0.0093 (list price). Projected cost of one run over all 200 items: 1 sample/item $2, 2 samples/item $4, 3 samples/item $6, 4 samples/item $7
+some requests failed; re-run the same command to retry only those
+### sdrrl__gsm8k-mt3k__exact__s42
+200 items x up to 1 samples; 20 already judged; 180 requests to send; budget $4.00 (list price)
+finished: {'ok': 177, 'cost': 2.6013149999999996, 'error': 3}
+mean cost per judgment $0.0147 (list price). Projected cost of one run over all 200 items: 1 sample/item $3, 2 samples/item $6, 3 samples/item $9, 4 samples/item $12
+some requests failed; re-run the same command to retry only those
+### grpo__gsm8k-mt3k__exact__votelidref-lr5e-6-q16-steps300-initsdrrl__s42
+200 items x up to 1 samples; 0 already judged; 200 requests to send; budget $4.00 (list price)
+finished: {'ok': 189, 'cost': 1.7369970000000006, 'error': 11}
+mean cost per judgment $0.0092 (list price). Projected cost of one run over all 200 items: 1 sample/item $2, 2 samples/item $4, 3 samples/item $6, 4 samples/item $7
+some requests failed; re-run the same command to retry only those
+### pasmr__gsm8k-mt3k__exact__s42
+200 items x up to 1 samples; 20 already judged; 180 requests to send; budget $4.00 (list price)
+finished: {'ok': 173, 'cost': 2.0813039999999994, 'error': 7}
+mean cost per judgment $0.0120 (list price). Projected cost of one run over all 200 items: 1 sample/item $2, 2 samples/item $5, 3 samples/item $7, 4 samples/item $10
+some requests failed; re-run the same command to retry only those
+### grpo__gsm8k-mt3k__exact__votelidref-lr5e-6-q16-steps300-initpasmrpam-len4096-rlhalf__s42
+200 items x up to 1 samples; 20 already judged; 180 requests to send; budget $4.00 (list price)
+finished: {'ok': 173, 'cost': 2.065364999999999, 'error': 7}
+mean cost per judgment $0.0119 (list price). Projected cost of one run over all 200 items: 1 sample/item $2, 2 samples/item $5, 3 samples/item $7, 4 samples/item $10
+some requests failed; re-run the same command to retry only those
+### Phase 3: consistency (re-judge 40 items of ours)
+40 items x up to 1 samples; 0 already judged; 40 requests to send; budget $1.00 (list price)
+finished: {'ok': 40, 'cost': 0.42490799999999995}
+mean cost per judgment $0.0106 (list price). Projected cost of one run over all 200 items: 1 sample/item $2, 2 samples/item $4, 3 samples/item $6, 4 samples/item $8
+39 samples judged twice, judge ('v3-e57b6f192c', 'global.anthropic.claude-sonnet-4-6', 'medium')
+  score identical: 36/39 = 0.923 [0.797, 0.973]
+  score within 1:  39/39 = 1.000 [0.910, 1.000]
+  quadratic-weighted kappa: 0.964
+  understood_problem identical: 34/39 = 0.872 [0.733, 0.944]
+  steps identical: 39/39 = 1.000 [0.910, 1.000]
+  supports_answer identical: 39/39 = 1.000 [0.910, 1.000]
+  reaches_gold identical: 39/39 = 1.000 [0.910, 1.000]
+  error_category identical: 30/39 = 0.769 [0.617, 0.874]
+  swahili_fluency identical: 39/39 = 1.000 [0.910, 1.000]
+    item 77 sample 0: 2 vs 1  (steps major_errors / major_errors, understood partly / no)
+    item 114 sample 0: 2 vs 1  (steps major_errors / major_errors, understood partly / no)
+    item 218 sample 0: 1 vs 2  (steps major_errors / major_errors, understood no / partly)
