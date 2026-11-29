@@ -1091,3 +1091,16 @@ Judged groups/step: 8B J-gate 4.6-4.7 of 16; 4B J-gate 9.1-9.6 (J 4B ~9.3). The 
 many 4B groups as J judges, so it mostly re-weights within groups rather than skipping them.
 4B predictions (1), (2), (4) pending: 4 of 6 4B trains done, evals queued (Priority); J-gate s43 / D-more s42 at
 steps ~212 / ~177.
+
+## 2026-11-29 — PREREGISTERED (Person C): D's RL as a second stage on SDRRL, three seeds, and a budget control
+Claim under test: D's RL further improves a supervised (translation SFT) start and keeps the reasoning in Swahili.
+- SDRRL -> D's RL seeds 43 / 44 (`grpo__gsm8k-mt3k__exact__votelidref-lr5e-6-q16-steps300-initsdrrl__s{43,44}`), each
+  initialised from the SDRRL checkpoint of the same seed (step 1108); recipe identical to s42 (finished 2026-11-22:
+  60.4 Swahili acc vs SDRRL s42 48.8). TEST default + penalty 1.1, and MSVAMP-sw.
+- Budget control: SDRRL s42 (step 1108) on TEST with max_new_tokens 8192 instead of 4096 (decode level L0-len8192),
+  otherwise the TEST sampling config. SDRRL truncates 34.0% at 4096; SDRRL -> D's RL truncates 3.5%.
+Predictions (Swahili accuracy, AfriMGSM TEST, paired bootstrap, seeds averaged per item):
+(1) SDRRL -> D's RL − SDRRL > 0 over seeds 42-44, CI excludes 0.
+(2) SDRRL -> D's RL (s42, 4096) − SDRRL at 8192 (s42) > 0, CI excludes 0: D's RL adds more than room to finish.
+Reading: if (2) fails (SDRRL at 8192 reaches SDRRL -> D's RL), the gain of D's RL on SDRRL is reported as finishing
+within the budget (shorter solutions), not as better solving.

@@ -42,6 +42,8 @@ LEVELS = {
     "L0-qwen3-8b": {"trains": False, "sampling": {"model": "Qwen/Qwen3-8B"}, "teacher": "none; bigger model Qwen3-8B"},
     "L0-qwen3-8b-reppen1.1": {"trains": False, "sampling": {"model": "Qwen/Qwen3-8B", "repetition_penalty": 1.1}, "teacher": "none; Qwen3-8B, repetition penalty 1.1"},
     "L0-reppen1.3": {"trains": False, "sampling": {"repetition_penalty": 1.3}, "teacher": "none; repetition penalty 1.3"},
+    # Budget control (PREREGISTRATION 2026-11-29): does SDRRL alone reach SDRRL -> D's RL when it has room to finish?
+    "L0-len8192": {"trains": False, "sampling": {"max_new_tokens": 8192}, "teacher": "none; 8192-token generation budget"},
     "L1": {"trains": True, "teacher": "Swahili question + English question",
            "include_problem_en": True, "include_reference_solution_en": False},
 }
