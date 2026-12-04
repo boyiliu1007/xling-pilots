@@ -43,13 +43,24 @@ METHODS = {
     "pam":        ("PAM", "pasmr-pam__gsm8k-mt3k__exact__s{s}", 92),
     "pasmr":      ("PAM + PASMR RL", "pasmr__gsm8k-mt3k__exact__s{s}", 300),
     "pam_ours":   ("PAM + our RL", OURS + "-initpasmrpam-len4096-rlhalf__s{s}", 300),
+    # label-source comparison: the same RL with gold labels, and with part of the English votes corrupted
+    "gold":       ("Same RL, gold labels", "grpo__gsm8k-mt3k__exact__goldlidref-lr5e-6-q16-steps300__s{s}", 300),
+    "cor02":      ("Our method, 20% of votes corrupted", OURS + "-cor0.2__s{s}", 300),
+    "cor04":      ("Our method, 40% of votes corrupted", OURS + "-cor0.4__s{s}", 300),
 }
+# evaluations that exist for the label-source runs (every other method: all three seeds on both datasets)
+AVAIL = {"gold": {"afrimgsm": (42, 43, 44), "msvamp": (42,)}, "cor02": {"afrimgsm": (42,)}, "cor04": {"afrimgsm": (42,)}}
+JUDGED = ["untrained", "copsd", "sdrrl", "ours", "sdrrl_ours", "pam", "pasmr", "pam_ours"]   # LLM judge, seed 42
+CORRUPTION = {"cor02": 0.2, "cor04": 0.4}
+VOTES_SRC = R / "consensus/gsm8k3k_en_thinking.jsonl"   # 179 MB, gitignored: votes.csv keeps what the tables need
 # Budget control (PREREGISTRATION 2026-11-29): SDRRL seed 42 decoded with 8192 new tokens instead of 4096.
 CONTROL = ("sdrrl_8192", "SDRRL, 8192-token budget", R / "decode/sdrrl__gsm8k-mt3k__exact__s42__L0-len8192/eval/step1108_test.jsonl")
 DATASETS = {"afrimgsm": "AfriMGSM-sw", "msvamp": "MSVAMP-sw"}
 # (model, baseline): the CI rows, read "model vs. baseline", difference = model - baseline
 COMPARISONS = [("ours", "untrained"), ("ours", "copsd"), ("ours", "sdrrl"),
                ("sdrrl_ours", "sdrrl"), ("pam_ours", "pam"), ("pam_ours", "pasmr")]
+# label source: compared on the seeds both runs have (MSVAMP gold and the corruption runs: seed 42 only)
+LABEL_COMPARISONS = [("ours", "gold"), ("cor02", "ours"), ("cor04", "ours")]
 METRICS = ["sw_acc", "any_acc", "sw_share", "trunc"]
 N_JUDGE_ITEMS = 200
 RETEST = J / (OURS + "__s42/step300_test.retest.jsonl")
@@ -73,7 +84,7 @@ def runs():
     """(method, dataset, seed, file) of every evaluation; the untrained model has one (seed '-')."""
     for m in METHODS:
         for d in DATASETS:
-            for s in (["-"] if m == "untrained" else SEEDS):
+            for s in (["-"] if m == "untrained" else AVAIL[m].get(d, ()) if m in AVAIL else SEEDS):
                 yield m, d, s, eval_file(m, d, s)
 
 
@@ -87,23 +98,50 @@ def item_rows(path):
 
 
 def load_items(recompute):
+    """Per-question rates of every evaluation, cached in items.csv; only evaluations missing from it are computed."""
     path = OUT / "items.csv"
-    if path.exists() and not recompute:
-        rows = list(csv.DictReader(open(path)))
-    else:
-        rows = []
-        todo = list(runs()) + [(CONTROL[0], "afrimgsm", 42, CONTROL[2])]
-        for i, (m, d, s, f) in enumerate(todo):
-            print(f"[{i + 1}/{len(todo)}] language check {f.relative_to(REPO)}", file=sys.stderr)
-            rows += [dict(method=m, dataset=d, seed=s, file=str(f.relative_to(REPO)), **x) for x in item_rows(f)]
+    rows = list(csv.DictReader(open(path))) if path.exists() and not recompute else []
+    have = {(r["method"], r["dataset"], str(r["seed"])) for r in rows}
+    todo = [t for t in list(runs()) + [(CONTROL[0], "afrimgsm", 42, CONTROL[2])] if (t[0], t[1], str(t[2])) not in have]
+    for i, (m, d, s, f) in enumerate(todo):
+        print(f"[{i + 1}/{len(todo)}] language check {f.relative_to(REPO)}", file=sys.stderr)
+        rows += [dict(method=m, dataset=d, seed=s, file=str(f.relative_to(REPO)), **x) for x in item_rows(f)]
+    if todo:
         with open(path, "w", newline="") as fh:
-            w = csv.DictWriter(fh, fieldnames=list(rows[0]))
+            w = csv.DictWriter(fh, fieldnames=["method", "dataset", "seed", "file", "item", "n", "sw_correct", "correct", "truncated"])
             w.writeheader()
             w.writerows(rows)
     for r in rows:
         for k in ("item", "n", "sw_correct", "correct", "truncated"):
             r[k] = int(r[k])
     return rows
+
+
+def load_votes(rebuild):
+    """votes.csv: one row per QC-passed training question (2,805): agreement of the 8 English answers, whether the
+    question is used (>= 5/8 agree and an agreeing finished solution exists), whether the vote equals gold, and the
+    label each vote-corruption run trained with (votedistill.exp2.grpo.corrupt_votes, same seed) and whether it equals gold."""
+    path = OUT / "votes.csv"
+    if path.exists() and not rebuild:
+        return list(csv.DictReader(open(path)))
+    from votedistill.exp2.grpo import question_rows, corrupt_votes, _same
+    used = question_rows("gsm8k-mt3k", "votelidref")          # the rows our method trains on, in training order
+    label = {key: {r["qid"]: r["vote_answer"] for r in corrupt_votes(used, f)} for key, f in CORRUPTION.items()}
+    vote = {r["qid"]: r["vote_answer"] for r in used}
+    gold = {r["qid"]: r["Answer"] for r in question_rows("gsm8k-mt3k", "goldlidref")}
+    cons = {r["question_id"]: r for r in map(json.loads, open(VOTES_SRC))}
+    out = []
+    for qid in sorted(gold):
+        c = cons[qid]
+        row = dict(qid=qid, gold=gold[qid], majority_answer=c["majority_answer"],
+                   top_votes=max(c["vote_counts"].values()) if c["vote_counts"] else 0, used=int(qid in vote),
+                   vote_equals_gold=int(bool(c["majority_correct"])))
+        for key in CORRUPTION:
+            row[f"{key}_label"] = label[key].get(qid, "")
+            row[f"{key}_label_equals_gold"] = int(_same(str(gold[qid]), str(label[key][qid]))) if qid in vote else ""
+        out.append(row)
+    write_csv("votes.csv", out)
+    return list(csv.DictReader(open(path)))
 
 
 def metrics(a):
@@ -151,7 +189,7 @@ def judge_file(method):
 
 def load_judge():
     out = {}
-    for m in METHODS:
+    for m in JUDGED:
         recs = [json.loads(l) for l in open(judge_file(m))]
         out[m] = {"ok": {r["item"]: r for r in recs if r["status"] == "ok"}, "all": recs}
     return out
@@ -388,6 +426,80 @@ on the same 200 questions, with 95\% paired bootstrap confidence intervals (10{,
     return "\n".join(T) + "\n"
 
 
+def ci_plain(d, lo, hi, nd=1):
+    return f"{num(d, nd, plus=True)} {{\\scriptsize [{num(lo, nd)}, {num(hi, nd)}]}}"
+
+
+def label_latex(S, C, V):
+    """Label-source tables: own English vote vs. gold labels vs. corrupted votes, and vote agreement vs. gold."""
+    used = [v for v in V if v["used"] == "1"]
+    acc = {"ours": 100 * np.mean([int(v["vote_equals_gold"]) for v in used]), "gold": 100.0}
+    for key in CORRUPTION:
+        acc[key] = 100 * np.mean([int(v[f"{key}_label_equals_gold"]) for v in used])
+    T = [r"\begin{table}[t]", r"\centering", r"\small", r"\setlength{\tabcolsep}{4pt}", r"\resizebox{\columnwidth}{!}{%",
+         r"\begin{tabular}{l c cc cc}", r"\toprule",
+         r"\multirow{2}{*}{Training label} & Label & \multicolumn{2}{c}{AfriMGSM-sw} & \multicolumn{2}{c}{MSVAMP-sw} \\",
+         r"\cmidrule(lr){3-4} \cmidrule(lr){5-6}",
+         r" & = gold (\%) & Sw acc $\uparrow$ & Any acc $\uparrow$ & Sw acc $\uparrow$ & Any acc $\uparrow$ \\", r"\midrule"]
+    rows = [("ours", "Own English vote (our method)"), ("gold", "Gold answer + gold solution"),
+            ("cor02", "Own vote, 20\\% corrupted$^\\ddagger$"), ("cor04", "Own vote, 40\\% corrupted$^\\ddagger$")]
+    for m, label in rows:
+        cells = []
+        for d in DATASETS:
+            for k in ("sw_acc", "any_acc"):
+                if (m, d, k) not in S:
+                    cells.append("--")
+                    continue
+                c = cell(S, m, d, k, False)
+                cells.append(c + ("$^\\dagger$" if S[(m, d, k)][1] is None else ""))
+        T.append(f"{label:<40} & {fx(acc[m], 1)} & " + " & ".join(cells) + " \\\\")
+    T += [r"\bottomrule", r"\end{tabular}}",
+          r"""\caption{Where the answer label of our reward comes from (Qwen3-4B, gsm8k-mt3k, 300 steps, same reward and
+settings otherwise). \textit{Own English vote}: our method, the majority answer of the model's own 8 English answers
+(used when $\geq$5 agree; 2,783 of 2,805 questions), with its own English solution for the number-overlap term.
+\textit{Gold}: the gold answer and the gold English solution instead (2,805 questions).
+\textit{Label = gold}: share of training questions whose label equals the gold answer.
+$^\ddagger$A seeded share of the questions gets the vote of another question with a different answer.
+Mean $\pm$ std over seeds 42/43/44; $^\dagger$seed 42 only. Final checkpoint, 4096-token budget;
+Sw acc and Any acc as in Table~\ref{tab:main}.}""", r"\label{tab:label_source}", r"\end{table}", ""]
+    # CI
+    T += [r"\begin{table}[t]", r"\centering", r"\small", r"\setlength{\tabcolsep}{3pt}", r"\resizebox{\columnwidth}{!}{%",
+          r"\begin{tabular}{l cc cc}", r"\toprule",
+          r"\multirow{2}{*}{Model vs.\ baseline} & \multicolumn{2}{c}{AfriMGSM-sw} & \multicolumn{2}{c}{MSVAMP-sw} \\",
+          r"\cmidrule(lr){2-3} \cmidrule(lr){4-5}",
+          r" & Sw acc & Any acc & Sw acc & Any acc \\", r"\midrule"]
+    names = {"ours": "our method", "gold": "gold labels", "cor02": "20\\% corrupted", "cor04": "40\\% corrupted"}
+    for model, base in LABEL_COMPARISONS:
+        cells = []
+        for d in DATASETS:
+            for k in ("sw_acc", "any_acc"):
+                cells.append(ci_plain(*C[(model, base, d)][k]) if (model, base, d) in C else "--")
+        T.append(f"{names[model]} vs.\\ {names[base]} & " + " & ".join(cells) + " \\\\")
+    T += [r"\bottomrule", r"\end{tabular}}",
+          r"""\caption{Differences in points (model $-$ baseline) with 95\% paired bootstrap intervals over test items
+(10{,}000 resamples), on the seeds both runs have: our method vs.\ gold labels on AfriMGSM-sw over seeds 42/43/44
+(per-item scores averaged over seeds), on MSVAMP-sw seed 42; the corrupted-vote runs vs.\ our method, seed 42.}""",
+          r"\label{tab:label_source_ci}", r"\end{table}", ""]
+    # agreement
+    by = defaultdict(list)
+    for v in V:
+        by[int(v["top_votes"])].append(v)
+    T += [r"\begin{table}[t]", r"\centering", r"\small", r"\begin{tabular}{c r c r}", r"\toprule",
+          r"English answers agreeing & Questions & Used & Vote = gold (\%) \\", r"\midrule"]
+    for a in sorted(by, reverse=True):
+        g = by[a]
+        T.append(f"{a}/8 & {len(g):,} & {'yes' if any(v['used'] == '1' for v in g) else 'no'} & "
+                 f"{fx(100 * np.mean([int(v['vote_equals_gold']) for v in g]), 1)} \\\\".replace(",", "{,}"))
+    T += [r"\midrule",
+          f"used ($\\geq$5/8) & {len(used):,} & & {fx(acc['ours'], 1)} \\\\".replace(",", "{,}"),
+          r"\bottomrule", r"\end{tabular}",
+          r"""\caption{Quality of the gold-free label: for each of the 2,805 training questions the model answers the
+original English question 8 times (thinking mode, temperature 0.6); the majority answer is the label when at least 5
+agree. \textit{Vote = gold}: share of those questions whose majority answer equals the gold answer (gold is used only
+for this check, never in training).}""", r"\label{tab:vote_agreement}", r"\end{table}"]
+    return "\n".join(T) + "\n"
+
+
 def main():
     rows = load_items("--recompute" in sys.argv)
     groups = defaultdict(list)
@@ -426,7 +538,8 @@ def main():
 
     # paired bootstrap
     ci_rows, C = [], {}
-    pairs = COMPARISONS + [("sdrrl_ours@s42", CONTROL[0])]
+    pairs = COMPARISONS + LABEL_COMPARISONS + [("sdrrl_ours@s42", CONTROL[0])]
+    seeds_of = lambda m, d: {str(r["seed"]) for r in rows if r["method"] == m and r["dataset"] == d}
     for model, base in pairs:
         for d in DATASETS:
             if base == CONTROL[0]:
@@ -435,23 +548,29 @@ def main():
                 A = by_item([r for r in rows if r["method"] == "sdrrl_ours" and r["dataset"] == d and str(r["seed"]) == "42"])
                 Bm = by_item(groups[(CONTROL[0], d, "42")])
                 mlabel, blabel = "SDRRL + our RL (seed 42, 4096 tokens)", CONTROL[1] + " (seed 42)"
+                seeds_used = "42"
             else:
-                A = by_item([r for r in rows if r["method"] == model and r["dataset"] == d])
-                Bm = by_item([r for r in rows if r["method"] == base and r["dataset"] == d])
+                sa, sb = seeds_of(model, d), seeds_of(base, d)
+                common = sa | sb if "-" in sa or "-" in sb else sa & sb   # the untrained model has one evaluation
+                if not common or not sa or not sb:
+                    continue
+                A = by_item([r for r in rows if r["method"] == model and r["dataset"] == d and str(r["seed"]) in common | {"-"}])
+                Bm = by_item([r for r in rows if r["method"] == base and r["dataset"] == d and str(r["seed"]) in common | {"-"}])
                 mlabel, blabel = METHODS[model][0], METHODS[base][0]
+                seeds_used = "/".join(sorted(common - {"-"}))
             res, n = bootstrap(A, Bm)
             C[(model, base, d)] = res
             for k in METRICS:
                 diff, lo, hi = res[k]
-                ci_rows.append(dict(model=mlabel, baseline=blabel, dataset=d, metric=k, diff=round(diff, 2),
-                                    ci_low=round(lo, 2), ci_high=round(hi, 2), items=n,
+                ci_rows.append(dict(model=mlabel, baseline=blabel, dataset=d, metric=k, diff=diff,
+                                    ci_low=lo, ci_high=hi, items=n, seeds=seeds_used,
                                     significant=(lo > 0 or hi < 0)))
     write_csv("ci.csv", ci_rows)
 
     # judge
     JD = load_judge()
     judge_rows, JR = [], {}
-    for m in METHODS:
+    for m in JUDGED:
         ok = list(JD[m]["ok"].values())
         cor = [r for r in ok if r["rule_correct"]]
         wrong = [r for r in ok if not r["rule_correct"]]
@@ -487,11 +606,13 @@ def main():
     write_csv("judge_ci.csv", judge_ci)
 
     # judge-wide numbers for the captions
-    allj = [r for m in METHODS for r in JD[m]["ok"].values()]
+    allj = [r for m in JUDGED for r in JD[m]["ok"].values()]
     corr = float(np.corrcoef([r["score"] for r in allj], [float(r["rule_correct"]) for r in allj])[0, 1])
     rt = retest_stats()
     write_csv("judge_extra.csv", [dict(score_vs_correct_pearson_r=round(corr, 4), **{f"retest_{k}": round(v, 4) for k, v in rt.items()})])
-    (OUT / "tables.tex").write_text(latex(S, C, JR, JC, {r["method"]: r for r in judge_rows}, corr, rt))
+    V = load_votes("--votes" in sys.argv)
+    tex = latex(S, C, JR, JC, {r["method"]: r for r in judge_rows}, corr, rt) + "\n" + label_latex(S, C, V)
+    (OUT / "tables.tex").write_text(tex)
 
     # console summary
     for d, title in DATASETS.items():

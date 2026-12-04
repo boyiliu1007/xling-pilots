@@ -21,6 +21,11 @@ pasmr,PAM + PASMR RL,afrimgsm,44,200,12,0.0,29.1667,0.0,10.4583,58.5,0.0,results
 pam_ours,PAM + our RL,afrimgsm,42,200,12,39.4167,40.4583,97.4253,12.125,68.5,67.5,results/exp2_qwen3-4b/runs/grpo__gsm8k-mt3k__exact__votelidref-lr5e-6-q16-steps300-initpasmrpam-len4096-rlhalf__s42/eval/step300_test.jsonl
 pam_ours,PAM + our RL,afrimgsm,43,200,12,41.5417,42.8333,96.9844,10.0,68.0,68.0,results/exp2_qwen3-4b/runs/grpo__gsm8k-mt3k__exact__votelidref-lr5e-6-q16-steps300-initpasmrpam-len4096-rlhalf__s43/eval/step300_test.jsonl
 pam_ours,PAM + our RL,afrimgsm,44,200,12,36.5833,37.7917,96.8026,20.25,67.5,67.5,results/exp2_qwen3-4b/runs/grpo__gsm8k-mt3k__exact__votelidref-lr5e-6-q16-steps300-initpasmrpam-len4096-rlhalf__s44/eval/step300_test.jsonl
+gold,"Same RL, gold labels",afrimgsm,42,200,12,26.0833,27.625,94.4193,1.7083,49.0,48.5,results/exp2_qwen3-4b/runs/grpo__gsm8k-mt3k__exact__goldlidref-lr5e-6-q16-steps300__s42/eval/step300_test.jsonl
+gold,"Same RL, gold labels",afrimgsm,43,200,12,27.4583,28.9583,94.8201,1.0,50.5,50.0,results/exp2_qwen3-4b/runs/grpo__gsm8k-mt3k__exact__goldlidref-lr5e-6-q16-steps300__s43/eval/step300_test.jsonl
+gold,"Same RL, gold labels",afrimgsm,44,200,12,26.4583,28.1667,93.9349,1.0833,51.0,50.0,results/exp2_qwen3-4b/runs/grpo__gsm8k-mt3k__exact__goldlidref-lr5e-6-q16-steps300__s44/eval/step300_test.jsonl
+cor02,"Our method, 20% of votes corrupted",afrimgsm,42,200,12,25.6667,26.7083,96.0998,3.4167,50.5,50.0,results/exp2_qwen3-4b/runs/grpo__gsm8k-mt3k__exact__votelidref-lr5e-6-q16-steps300-cor0.2__s42/eval/step300_test.jsonl
+cor04,"Our method, 40% of votes corrupted",afrimgsm,42,200,12,23.5833,24.4167,96.587,1.8333,50.0,50.0,results/exp2_qwen3-4b/runs/grpo__gsm8k-mt3k__exact__votelidref-lr5e-6-q16-steps300-cor0.4__s42/eval/step300_test.jsonl
 sdrrl_8192,"SDRRL, 8192-token budget",afrimgsm,42,200,12,52.9583,58.875,89.9505,17.4167,84.5,83.5,results/exp2_qwen3-4b/decode/sdrrl__gsm8k-mt3k__exact__s42__L0-len8192/eval/step1108_test.jsonl
 untrained,Untrained,msvamp,-,1000,4,33.075,37.55,88.0826,25.675,68.8,64.7,results/exp2_qwen3-4b/bench/base__msvamp/eval/base_test.jsonl
 copsd,COPSD (voted),msvamp,42,1000,4,21.675,26.475,81.8697,23.925,56.3,48.7,results/exp2_qwen3-4b/bench/L3-voteshort__gsm8k-mt3k__exact__s42__msvamp/eval/step100_test.jsonl
@@ -44,3 +49,4 @@ pasmr,PAM + PASMR RL,msvamp,44,1000,4,0.0,60.225,0.0,2.125,78.8,0.0,results/exp2
 pam_ours,PAM + our RL,msvamp,42,1000,4,67.8,68.075,99.596,4.475,85.8,85.8,results/exp2_qwen3-4b/bench/grpo__gsm8k-mt3k__exact__votelidref-lr5e-6-q16-steps300-initpasmrpam-len4096-rlhalf__s42__msvamp/eval/step300_test.jsonl
 pam_ours,PAM + our RL,msvamp,43,1000,4,72.975,73.25,99.6246,2.425,87.3,87.3,results/exp2_qwen3-4b/bench/grpo__gsm8k-mt3k__exact__votelidref-lr5e-6-q16-steps300-initpasmrpam-len4096-rlhalf__s43__msvamp/eval/step300_test.jsonl
 pam_ours,PAM + our RL,msvamp,44,1000,4,67.1,67.875,98.8582,9.25,85.8,85.7,results/exp2_qwen3-4b/bench/grpo__gsm8k-mt3k__exact__votelidref-lr5e-6-q16-steps300-initpasmrpam-len4096-rlhalf__s44__msvamp/eval/step300_test.jsonl
+gold,"Same RL, gold labels",msvamp,42,1000,4,59.6,60.7,98.1878,1.025,78.3,77.8,results/exp2_qwen3-4b/bench/grpo__gsm8k-mt3k__exact__goldlidref-lr5e-6-q16-steps300__s42__msvamp/eval/step300_test.jsonl

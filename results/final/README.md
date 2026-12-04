@@ -5,6 +5,7 @@ Everything the final tables are computed from. It is on one branch, `boyi/final-
 ```bash
 BASE_MODEL=Qwen/Qwen3-4B python results/final/make_tables.py              # reuses items.csv (fast)
 BASE_MODEL=Qwen/Qwen3-4B python results/final/make_tables.py --recompute  # redoes the Swahili check from the raw answers
+BASE_MODEL=Qwen/Qwen3-4B python results/final/make_tables.py --votes      # rebuilds votes.csv from the English vote file (179 MB, not in git)
 ```
 
 The script needs `lingua` (for `--recompute`) and `numpy`.
@@ -19,7 +20,8 @@ The script needs `lingua` (for `--recompute`) and `numpy`.
 | `judge.csv` | LLM-judge summary per method: score, fluency, correct %, unearned, error types, score distribution, cost. |
 | `judge_ci.csv` | Paired bootstrap of judge score and Swahili fluency, model − baseline. |
 | `judge_extra.csv` | Correlation of judge score with correctness; agreement of the 40-answer re-judge (identical score %, within 1 %, weighted κ, identical fluency %). |
-| `tables.tex` | The paper's seven tables (main, CI, SFT→RL, SFT→RL CI, judge analysis, overall judge score, overall judge score CI), in the paper's layout. Copy them from here instead of editing numbers by hand. |
+| `votes.csv` | One row per training question (2,805): how many of the 8 English answers agree, whether the question is used, whether the vote equals gold, and the label each vote-corruption run trained with. |
+| `tables.tex` | The paper's seven tables (main, CI, SFT→RL, SFT→RL CI, judge analysis, overall judge score, overall judge score CI), in the paper's layout. Copy them from here instead of editing numbers by hand. Then three label-source tables: own vote vs. gold labels vs. corrupted votes, its CIs, and vote agreement vs. gold. |
 
 ## Setting
 
@@ -63,6 +65,8 @@ All paths are relative to the repository root. `{s}` = 42, 43, 44.
 | PAM | `runs/pasmr-pam__gsm8k-mt3k__exact__s{s}/eval/step92_test.jsonl` | `bench/pasmr-pam__gsm8k-mt3k__exact__s{s}__msvamp/eval/step92_test.jsonl` | 92 |
 | PAM + PASMR RL | `runs/pasmr__gsm8k-mt3k__exact__s{s}/eval/step300_test.jsonl` | `bench/pasmr__gsm8k-mt3k__exact__s{s}__msvamp/eval/step300_test.jsonl` | 300 |
 | PAM + our RL | `runs/grpo__…-steps300-initpasmrpam-len4096-rlhalf__s{s}/eval/step300_test.jsonl` | `bench/grpo__…-steps300-initpasmrpam-len4096-rlhalf__s{s}__msvamp/eval/step300_test.jsonl` | 300 |
+| *Label source:* same RL, gold answer + gold solution (Jeff's runs) | `runs/grpo__gsm8k-mt3k__exact__goldlidref-lr5e-6-q16-steps300__s{s}/eval/step300_test.jsonl` | `bench/grpo__…goldlidref…__s42__msvamp/eval/step300_test.jsonl` (**seed 42 only**) | 300 |
+| *Label source:* our method, 20% / 40% of votes corrupted (Jeff's runs) | `runs/grpo__…-steps300-cor0.2__s42/…`, `…-cor0.4__s42/…` (**seed 42 only**) | – | 300 |
 | *Control:* SDRRL with an 8192-token budget (s42) | `decode/sdrrl__gsm8k-mt3k__exact__s42__L0-len8192/eval/step1108_test.jsonl` | – | 1108 |
 
 - `runs/`, `bench/` and `decode/` are under `results/exp2_qwen3-4b/`.
@@ -86,6 +90,7 @@ Other judge files:
 
 ## Notes
 
+- **Label-source CIs** use the seeds both runs have: our method vs. gold on AfriMGSM over seeds 42/43/44, on MSVAMP seed 42 only; the corruption runs vs. our method, seed 42.
 - **Judge coverage**: the judge covers **seed 42 only**, at $1.9–3.5 per method. All accuracy metrics cover every seed.
 - **Judge refusal**: the judge refused one COPSD answer (item 68, a false positive of its safety filter), so COPSD has 199 judged answers.
 - **Budget control**: SDRRL given 8192 tokens is the preregistered check that the gain of SDRRL + our RL is not from the token budget (`results/exp2/PREREGISTRATION.md`, 2026-11-29 and 2026-12-04).
