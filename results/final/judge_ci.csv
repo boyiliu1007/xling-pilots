@@ -1,0 +1,13 @@
+model,baseline,metric,diff,ci_low,ci_high,items,significant
+Our method,Untrained,score,0.59,0.41,0.77,200,True
+Our method,Untrained,swahili_fluency,-0.12,-0.19,-0.055,200,True
+Our method,COPSD (voted),score,1.146,0.98,1.317,199,True
+Our method,COPSD (voted),swahili_fluency,0.101,0.06,0.146,199,True
+Our method,SDRRL,score,-1.12,-1.355,-0.88,200,True
+Our method,SDRRL,swahili_fluency,-0.85,-0.915,-0.785,200,True
+SDRRL + our RL,SDRRL,score,0.155,-0.03,0.34,200,False
+SDRRL + our RL,SDRRL,swahili_fluency,-0.04,-0.105,0.025,200,False
+PAM + our RL,PAM,score,0.76,0.55,0.975,200,True
+PAM + our RL,PAM,swahili_fluency,0.725,0.655,0.795,200,True
+PAM + our RL,PAM + PASMR RL,score,0.89,0.655,1.13,200,True
+PAM + our RL,PAM + PASMR RL,swahili_fluency,1.865,1.8,1.925,200,True

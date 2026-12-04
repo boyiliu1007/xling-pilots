@@ -1,0 +1,53 @@
+model,baseline,dataset,metric,diff,ci_low,ci_high,items,significant
+Our method,Untrained,afrimgsm,sw_acc,13.64,10.85,16.6,200,True
+Our method,Untrained,afrimgsm,any_acc,12.17,9.5,14.93,200,True
+Our method,Untrained,afrimgsm,sw_share,13.61,9.11,18.68,200,True
+Our method,Untrained,afrimgsm,trunc,-29.75,-32.13,-27.43,200,True
+Our method,Untrained,msvamp,sw_acc,27.47,25.66,29.32,1000,True
+Our method,Untrained,msvamp,any_acc,23.54,21.77,25.33,1000,True
+Our method,Untrained,msvamp,sw_share,11.02,9.37,12.76,1000,True
+Our method,Untrained,msvamp,trunc,-24.92,-26.43,-23.46,1000,True
+Our method,COPSD (voted),afrimgsm,sw_acc,19.08,15.46,22.92,200,True
+Our method,COPSD (voted),afrimgsm,any_acc,18.03,14.44,21.74,200,True
+Our method,COPSD (voted),afrimgsm,sw_share,20.81,15.07,27.0,200,True
+Our method,COPSD (voted),afrimgsm,trunc,-31.97,-33.5,-30.43,200,True
+Our method,COPSD (voted),msvamp,sw_acc,38.6,36.72,40.42,1000,True
+Our method,COPSD (voted),msvamp,any_acc,34.19,32.36,35.99,1000,True
+Our method,COPSD (voted),msvamp,sw_share,17.53,15.91,19.18,1000,True
+Our method,COPSD (voted),msvamp,trunc,-23.97,-24.82,-23.11,1000,True
+Our method,SDRRL,afrimgsm,sw_acc,-23.24,-28.17,-18.31,200,True
+Our method,SDRRL,afrimgsm,any_acc,-26.75,-31.68,-21.79,200,True
+Our method,SDRRL,afrimgsm,sw_share,4.57,1.62,7.43,200,True
+Our method,SDRRL,afrimgsm,trunc,-32.78,-37.24,-28.53,200,True
+Our method,SDRRL,msvamp,sw_acc,-5.42,-7.52,-3.36,1000,True
+Our method,SDRRL,msvamp,any_acc,-6.27,-8.33,-4.22,1000,True
+Our method,SDRRL,msvamp,sw_share,1.18,0.48,1.89,1000,True
+Our method,SDRRL,msvamp,trunc,-24.94,-26.88,-23.07,1000,True
+SDRRL + our RL,SDRRL,afrimgsm,sw_acc,12.81,10.53,15.25,200,True
+SDRRL + our RL,SDRRL,afrimgsm,any_acc,9.58,7.35,11.88,200,True
+SDRRL + our RL,SDRRL,afrimgsm,sw_share,6.43,4.22,8.8,200,True
+SDRRL + our RL,SDRRL,afrimgsm,trunc,-27.46,-31.1,-23.94,200,True
+SDRRL + our RL,SDRRL,msvamp,sw_acc,9.12,7.93,10.3,1000,True
+SDRRL + our RL,SDRRL,msvamp,any_acc,7.9,6.74,9.06,1000,True
+SDRRL + our RL,SDRRL,msvamp,sw_share,1.83,1.29,2.42,1000,True
+SDRRL + our RL,SDRRL,msvamp,trunc,-20.87,-22.48,-19.26,1000,True
+PAM + our RL,PAM,afrimgsm,sw_acc,22.71,19.26,26.14,200,True
+PAM + our RL,PAM,afrimgsm,any_acc,20.25,16.93,23.53,200,True
+PAM + our RL,PAM,afrimgsm,sw_share,15.17,12.71,17.75,200,True
+PAM + our RL,PAM,afrimgsm,trunc,-48.9,-51.85,-46.0,200,True
+PAM + our RL,PAM,msvamp,sw_acc,29.84,28.23,31.44,1000,True
+PAM + our RL,PAM,msvamp,any_acc,22.92,21.31,24.54,1000,True
+PAM + our RL,PAM,msvamp,sw_share,15.1,13.93,16.3,1000,True
+PAM + our RL,PAM,msvamp,trunc,-35.76,-37.35,-34.2,1000,True
+PAM + our RL,PAM + PASMR RL,afrimgsm,sw_acc,39.18,34.08,44.42,200,True
+PAM + our RL,PAM + PASMR RL,afrimgsm,any_acc,11.12,7.26,15.08,200,True
+PAM + our RL,PAM + PASMR RL,afrimgsm,sw_share,97.08,94.51,98.78,200,True
+PAM + our RL,PAM + PASMR RL,afrimgsm,trunc,2.21,0.25,4.15,200,True
+PAM + our RL,PAM + PASMR RL,msvamp,sw_acc,69.28,67.19,71.35,1000,True
+PAM + our RL,PAM + PASMR RL,msvamp,any_acc,8.75,6.96,10.52,1000,True
+PAM + our RL,PAM + PASMR RL,msvamp,sw_share,99.35,99.1,99.57,1000,True
+PAM + our RL,PAM + PASMR RL,msvamp,trunc,3.08,2.45,3.72,1000,True
+"SDRRL + our RL (seed 42, 4096 tokens)","SDRRL, 8192-token budget (seed 42)",afrimgsm,sw_acc,7.46,4.33,10.71,200,True
+"SDRRL + our RL (seed 42, 4096 tokens)","SDRRL, 8192-token budget (seed 42)",afrimgsm,any_acc,3.54,0.58,6.54,200,True
+"SDRRL + our RL (seed 42, 4096 tokens)","SDRRL, 8192-token budget (seed 42)",afrimgsm,sw_share,6.85,3.91,9.97,200,True
+"SDRRL + our RL (seed 42, 4096 tokens)","SDRRL, 8192-token budget (seed 42)",afrimgsm,trunc,-13.87,-16.83,-11.08,200,True
