@@ -20,6 +20,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 import numpy as np
+from decimal import Decimal, ROUND_HALF_UP
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
@@ -49,9 +50,12 @@ DATASETS = {"afrimgsm": "AfriMGSM-sw", "msvamp": "MSVAMP-sw"}
 # (model, baseline): the CI rows, read "model vs. baseline", difference = model - baseline
 COMPARISONS = [("ours", "untrained"), ("ours", "copsd"), ("ours", "sdrrl"),
                ("sdrrl_ours", "sdrrl"), ("pam_ours", "pam"), ("pam_ours", "pasmr")]
-# row groups of the main table; the best value of each column is bold within a group
-GROUPS = [["untrained", "copsd", "sdrrl", "ours"], ["sdrrl", "sdrrl_ours"], ["pam", "pasmr", "pam_ours"]]
 METRICS = ["sw_acc", "any_acc", "sw_share", "trunc"]
+N_JUDGE_ITEMS = 200
+RETEST = J / (OURS + "__s42/step300_test.retest.jsonl")
+# judge error_category -> column of the judge table (% of wrong answers); the rest are arithmetic, answer_mismatch, other
+ERROR_COLUMNS = {"misread": ["misread_question"], "wrong_method": ["wrong_method"],
+                 "loop_unfinished": ["repetition_loop", "unfinished"], "incoherent": ["incoherent_text"]}
 HIGHER_BETTER = {"sw_acc": True, "any_acc": True, "sw_share": True, "trunc": False}
 
 
@@ -131,10 +135,12 @@ def bootstrap(model, base):
 
 
 def write_csv(name, rows):
+    """Floats are rounded to 4 decimals only here, in the file; every table is computed from the unrounded values."""
+    rnd = lambda v: round(float(v), 4) if isinstance(v, (float, np.floating)) else v
     with open(OUT / name, "w", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=list(rows[0]))
         w.writeheader()
-        w.writerows(rows)
+        w.writerows({k: rnd(v) for k, v in r.items()} for r in rows)
 
 
 # ---------------------------------------------------------------- judge
@@ -151,10 +157,23 @@ def load_judge():
     return out
 
 
-def mean_ci(x, rng):
+def mean_ci(x):
+    """Mean and 95% bootstrap interval over questions (own fixed-seed resamples, so independent of call order)."""
     x = np.asarray(x, float)
-    b = x[rng.integers(0, len(x), size=(N_BOOT, len(x)))].mean(1)
+    b = x[np.random.default_rng(BOOT_SEED).integers(0, len(x), size=(N_BOOT, len(x)))].mean(1)
     return x.mean(), *np.percentile(b, [2.5, 97.5])
+
+
+def retest_stats():
+    """Consistency re-judge (same settings, 40 answers of our method judged twice), as votedistill.judge consistency."""
+    from votedistill.judge import qwk
+    a = {(r["item"], r["sample"]): r for r in map(json.loads, open(judge_file("ours"))) if r["status"] == "ok"}
+    b = {(r["item"], r["sample"]): r for r in map(json.loads, open(RETEST)) if r["status"] == "ok"}
+    keys = sorted(set(a) & set(b))
+    sa, sb = np.array([a[k]["score"] for k in keys]), np.array([b[k]["score"] for k in keys])
+    return dict(n=len(keys), score_identical_pct=100 * np.mean(sa == sb), score_within1_pct=100 * np.mean(abs(sa - sb) <= 1),
+                weighted_kappa=qwk(sa, sb),
+                fluency_identical_pct=100 * np.mean([a[k]["swahili_fluency"] == b[k]["swahili_fluency"] for k in keys]))
 
 
 def paired(model, base, key):
@@ -164,15 +183,209 @@ def paired(model, base, key):
     return d.mean(), *np.percentile(b, [2.5, 97.5]), len(items)
 
 
-# ---------------------------------------------------------------- LaTeX
-def pm(m, s):
-    return f"{m:.1f}" if s is None else f"{m:.1f}{{\\scriptsize$\\pm${s:.1f}}}"
+# ---------------------------------------------------------------- LaTeX (the paper's seven tables)
+def fx(x, nd):
+    """Round half up (48.75 -> 48.8) after removing float noise; Python's format rounds 48.75 to even (48.7)."""
+    v = Decimal(repr(round(float(x), 9))).quantize(Decimal(1).scaleb(-nd), rounding=ROUND_HALF_UP)
+    return f"{v:.{nd}f}"
 
 
-def ci_cell(d, lo, hi, higher_better, nd=1):
+def pct(x):
+    """92.5 -> '92.5', 100.0 -> '100' (a percentage of 40 answers is exact; no rounding to a whole number)."""
+    return fx(x, 0) if abs(x - round(x)) < 1e-9 else fx(x, 1)
+
+
+def num(x, nd=1, plus=False):
+    """LaTeX number: $-$ for minus, optional + sign."""
+    v = fx(x, nd)
+    v = ("+" + v) if plus and not v.startswith("-") else v
+    if v.lstrip("+-").strip("0.") == "":       # -0.0 -> 0.0
+        v = v.replace("-", "+" if plus else "")
+    return v.replace("-", "$-$")
+
+
+def cell(S, m, d, k, bold):
+    mean, std = S[(m, d, k)]
+    v = num(mean)
+    v = f"\\textbf{{{v}}}" if bold else v
+    return v if std is None else v + f"{{\\scriptsize$\\pm${fx(std, 1)}}}"
+
+
+def best(S, methods, d, k):
+    vals = {m: fx(S[(m, d, k)][0], 1) for m in methods}
+    b = (max if HIGHER_BETTER[k] else min)(vals.values(), key=float)
+    return {m for m, v in vals.items() if v == b}
+
+
+def ci_tex(d, lo, hi, higher_better=True, nd=1):
     win = (lo > 0) if higher_better else (hi < 0)
-    v = f"{d:+.{nd}f}"
-    return (f"\\textbf{{{v}}}" if win else v) + f" {{\\scriptsize [{lo:.{nd}f}, {hi:.{nd}f}]}}"
+    v = num(d, nd, plus=True)
+    return (f"\\textbf{{{v}}}" if win else v) + f" {{\\scriptsize [{num(lo, nd)}, {num(hi, nd)}]}}"
+
+
+HEAD8 = r"""\toprule
+\multirow{2}{*}{%s} & \multicolumn{4}{c}{AfriMGSM-sw} & \multicolumn{4}{c}{MSVAMP-sw} \\
+\cmidrule(lr){2-5} \cmidrule(lr){6-9}
+ & Sw acc $\uparrow$ & Any acc $\uparrow$ & Sw share $\uparrow$ & Trunc.\ $\downarrow$
+ & Sw acc $\uparrow$ & Any acc $\uparrow$ & Sw share $\uparrow$ & Trunc.\ $\downarrow$ \\
+\midrule"""
+DEFS = r"""\textit{Sw acc}: correct final answer and $\geq$70\% of the prose identified as Swahili;
+\textit{Any acc}: correct final answer in any language;
+\textit{Sw share}: Swahili accuracy divided by any-language accuracy, i.e.\ the percentage of correct answers written in Swahili;
+\textit{Trunc.}: outputs that reach the token limit."""
+
+
+def acc_rows(S, blocks):
+    """blocks: list of [(method, label)]; bold = best within the block."""
+    out = []
+    for bi, block in enumerate(blocks):
+        if bi:
+            out.append("\\midrule")
+        ms = [m for m, _ in block]
+        bests = {(d, k): best(S, ms, d, k) for d in DATASETS for k in METRICS}
+        for m, label in block:
+            cells = [[cell(S, m, d, k, m in bests[(d, k)]) for k in METRICS] for d in DATASETS]
+            out.append(f"{label:<18} & " + " & ".join(cells[0]) + "\n" + " " * 18 + " & " + " & ".join(cells[1]) + " \\\\")
+    return out
+
+
+def ci_rows(C, rows):
+    out, all_excl = [], True
+    for model, base, label in rows:
+        cells = []
+        for d in DATASETS:
+            for k in METRICS:
+                diff, lo, hi = C[(model, base, d)][k]
+                all_excl &= (lo > 0 or hi < 0)
+                cells.append(ci_tex(diff, lo, hi, HIGHER_BETTER[k]))
+        out.append(label + "\n" + "\n".join(f" & {c}" for c in cells) + " \\\\")
+    return out, all_excl
+
+
+def latex(S, C, JR, JC, JROW, corr, rt):
+    T = ["% Generated by results/final/make_tables.py from the raw evaluation and judge files -- do not edit by hand.",
+         "% preamble: \\usepackage{booktabs} \\usepackage{multirow} \\usepackage{graphicx}", ""]
+    # 1 main
+    T += [r"\begin{table*}[t]", r"\centering", r"\small", r"\setlength{\tabcolsep}{4pt}",
+          r"\begin{tabular}{l cccc cccc}", HEAD8 % "Method"]
+    T += acc_rows(S, [[("untrained", "Untrained"), ("copsd", "COPSD (L3)"), ("sdrrl", "SDRRL"), ("ours", "our method")]])
+    # the paper's main table separates our method with a rule
+    i = next(j for j, t in enumerate(T) if t.startswith("our method"))
+    T.insert(i, "\\midrule")
+    T += [r"\bottomrule", r"\end{tabular}",
+          r"""\caption{Qwen3-4B trained on gsm8k-mt3k, evaluated at the final checkpoint with a 4096-token budget
+(AfriMGSM-sw: 200 items $\times$ 12 samples; MSVAMP-sw: 1000 items $\times$ 4 samples).
+""" + DEFS + r"""
+Mean $\pm$ standard deviation over three training seeds (42, 43, 44).}""", r"\label{tab:main}", r"\end{table*}", ""]
+    # 2 CI vs base-model baselines
+    rows, excl = ci_rows(C, [("ours", "untrained", "vs.\\ Untrained"), ("ours", "copsd", "vs.\\ COPSD (L3)"),
+                             ("ours", "sdrrl", "vs.\\ SDRRL")])
+    T += [r"\begin{table*}[t]", r"\centering", r"\setlength{\tabcolsep}{3pt}", r"\resizebox{\textwidth}{!}{%",
+          r"\begin{tabular}{l cccc cccc}", HEAD8 % "Ours $-$ baseline"] + rows + [
+          r"\bottomrule", r"\end{tabular}%", "}",
+          r"""\caption{Differences between our method and each baseline in Table~\ref{tab:main}
+(our score minus the baseline's, in points), with 95\% paired bootstrap confidence intervals over test items
+(10{,}000 resamples; per-item scores averaged over the three seeds and all samples).
+\textbf{Bold}: ours is better (positive difference for $\uparrow$ metrics, negative for Trunc.\ $\downarrow$).""" +
+          ("\nEvery interval excludes 0.}" if excl else "}"), r"\label{tab:ci}", r"\end{table*}", ""]
+    # 3 SFT -> RL
+    T += [r"\begin{table*}[t]", r"\centering", r"\small", r"\setlength{\tabcolsep}{4pt}",
+          r"\begin{tabular}{l cccc cccc}", HEAD8 % "Method"]
+    T += acc_rows(S, [[("sdrrl", "SDRRL (SFT)"), ("sdrrl_ours", "\\quad + our RL")],
+                      [("pam", "PAM (PASMR SFT)"), ("pasmr", "\\quad + PASMR RL"), ("pam_ours", "\\quad + our RL")]])
+    T += [r"\bottomrule", r"\end{tabular}",
+          r"""\caption{RL as a second stage after supervised fine-tuning (Qwen3-4B, gsm8k-mt3k). Each block starts from an SFT model;
+``+ X RL'' applies that RL stage to it with the same training questions. PAM is the first (SFT) stage of PASMR and
+``+ PASMR RL'' its second stage, so that row is the original two-stage PASMR.
+Final checkpoint, 4096-token budget (AfriMGSM-sw: 200 questions, 12 sampled answers each; MSVAMP-sw: 1000 questions,
+4 sampled answers each).
+""" + DEFS + r"""
+Mean $\pm$ standard deviation over three training seeds (42, 43, 44).
+Bold: best within each block.}""", r"\label{tab:sft_rl}", r"\end{table*}", ""]
+    # 4 SFT -> RL CI
+    rows, excl = ci_rows(C, [("sdrrl_ours", "sdrrl", "SDRRL + our RL vs.\\ SDRRL"),
+                             ("pam_ours", "pasmr", "PAM + our RL vs.\\ PAM + PASMR RL"),
+                             ("pam_ours", "pam", "PAM + our RL vs.\\ PAM")])
+    T += [r"\begin{table*}[t]", r"\centering", r"\setlength{\tabcolsep}{3pt}", r"\resizebox{\textwidth}{!}{%",
+          r"\begin{tabular}{l cccc cccc}", HEAD8 % "Ours vs.\\ baseline"] + rows + [
+          r"\bottomrule", r"\end{tabular}%", "}",
+          r"""\caption{Our RL as a second stage after SFT: differences between our model (left of ``vs.'') and a baseline with the
+same SFT starting point (right of ``vs.'') in Table~\ref{tab:sft_rl}, as our score minus the baseline's, in points,
+with 95\% paired bootstrap confidence intervals over test items (10{,}000 resamples; per-item scores averaged over
+the three seeds and all samples).
+\textbf{Bold}: ours is better (positive difference for $\uparrow$ metrics, negative for Trunc.\ $\downarrow$).""" +
+          ("\nEvery interval excludes 0.}" if excl else "}"), r"\label{tab:sft_rl_ci}", r"\end{table*}", ""]
+    # 5 judge analysis
+    jblocks = [[("untrained", "Untrained"), ("copsd", "COPSD (L3)"), ("ours", "our method")],
+               [("sdrrl", "SDRRL"), ("sdrrl_ours", "\\quad + our RL")],
+               [("pam", "PAM"), ("pasmr", "\\quad + PASMR RL"), ("pam_ours", "\\quad + our RL")]]
+    star = lambda m: "$^*$" if JROW[m]["not_judged"] else ""
+    T += [r"\begin{table*}[t]", r"\centering", r"\setlength{\tabcolsep}{4pt}", r"\resizebox{\textwidth}{!}{%",
+          r"\begin{tabular}{l c c c c c cccc}", r"\toprule",
+          r"\multirow{2}{*}{Method} & \multirow{2}{*}{Correct} & Swahili & Score if & Unearned & Score if",
+          r" & \multicolumn{4}{c}{Error type (\% of wrong answers)} \\", r"\cmidrule(lr){7-10}",
+          r" & & fluency $\uparrow$ & correct $\uparrow$ & correct $\downarrow$ & wrong $\uparrow$",
+          r" & Misread & Wrong method & Loop / unfinished & Incoherent \\", r"\midrule"]
+    for bi, block in enumerate(jblocks):
+        if bi:
+            T.append(r"\midrule")
+        for m, label in block:
+            r, flu = JROW[m], JR[m][1]
+            T.append(f"{label + star(m):<16} & {fx(r['rule_correct_pct'], 1)} & {fx(flu[0], 2)} {{\\scriptsize [{fx(flu[1], 2)}, {fx(flu[2], 2)}]}} & "
+                     f"{fx(r['score_if_correct'], 2)} & {r['unearned_of_correct']} & {fx(r['score_if_wrong'], 2)} & "
+                     + " & ".join(fx(r[f"err_{k}_pct"], 1) for k in ERROR_COLUMNS) + " \\\\")
+    within = "all within 1 point" if rt["score_within1_pct"] == 100 else f"{pct(rt['score_within1_pct'])}\\% within 1 point"
+    T += [r"\bottomrule", r"\end{tabular}%", "}",
+          r"""\caption{LLM-judge analysis (Claude Sonnet 4.6) of one sampled answer per question on AfriMGSM-sw (200 questions, seed 42).
+\textit{Correct}: \% of answers with a correct final answer (rule-based grader).
+\textit{Swahili fluency} (1--5), mean with 95\% bootstrap CI: 1 = no meaningful Swahili (e.g.\ English only),
+2 = largely broken, 3 = understandable with frequent errors, 4 = minor errors, 5 = natural.
+\textit{Score} (1--5): reasoning quality, combining the rule-based correctness with the judge's checklist on the
+reasoning; shown separately for correct and wrong answers.
+\textit{Unearned correct}: correct final answers whose reasoning does not support them (score $\leq 2$).
+\textit{Error type}: the judge's main failure category for wrong answers; the remainder are arithmetic slips,
+answer mismatches and other.
+""" + f"Re-judging {rt['n']} answers gave the identical score for {pct(rt['score_identical_pct'])}\\% ({within}; weighted $\\kappa$ = {fx(rt['weighted_kappa'], 2)}) and the\n"
+          + f"identical fluency for {pct(rt['fluency_identical_pct'])}\\%. $^*$One answer refused by the judge (199 judged).}}",
+          r"\label{tab:judge}", r"\end{table*}", ""]
+    # 6 overall judge score
+    allm = [m for b in jblocks for m, _ in b]
+    bsc = max((fx(JR[m][0][0], 2) for m in allm), key=float)
+    bco = max(JROW[m]["rule_correct_pct"] for m in allm)
+    T += [r"\begin{table}[t]", r"\centering", r"\small", r"\begin{tabular}{l c c}", r"\toprule",
+          r"Method & Overall judge score $\uparrow$ & Correct (\%) $\uparrow$ \\", r"\midrule"]
+    for bi, block in enumerate(jblocks):
+        if bi:
+            T.append(r"\midrule")
+        for m, label in block:
+            sc = JR[m][0]
+            v = f"{fx(sc[0], 2)}"
+            v = f"\\textbf{{{v}}}" if v == bsc else v
+            c = f"{fx(JROW[m]['rule_correct_pct'], 1)}"
+            c = f"\\textbf{{{c}}}" if JROW[m]["rule_correct_pct"] == bco else c
+            T.append(f"{label + star(m):<18} & {v} {{\\scriptsize [{fx(sc[1], 2)}, {fx(sc[2], 2)}]}} & {c} \\\\")
+    T += [r"\bottomrule", r"\end{tabular}",
+          r"""\caption{Overall LLM-judge score (Claude Sonnet 4.6; 1--5, mean over one sampled answer for each of the
+200 AfriMGSM-sw questions, seed 42) with 95\% bootstrap confidence intervals over questions, and the share of those
+answers with a correct final answer (rule-based grader). The overall score combines correctness with the judge's
+""" + f"checklist on the reasoning and correlates strongly with correctness ($r = {fx(corr, 2)}$).\n"
+          + r"$^*$One answer refused by the judge (199 judged). Bold: best overall.}", r"\label{tab:judge_overall}", r"\end{table}", ""]
+    # 7 overall judge score CI
+    T += [r"\begin{table}[t]", r"\centering", r"\small", r"\begin{tabular}{l c}", r"\toprule",
+          r"Ours vs.\ baseline & Overall score difference \\", r"\midrule"]
+    for gi, group in enumerate([[("ours", "untrained", "our method vs.\\ Untrained"), ("ours", "copsd", "our method vs.\\ COPSD (L3)"),
+                                 ("ours", "sdrrl", "our method vs.\\ SDRRL")],
+                                [("sdrrl_ours", "sdrrl", "SDRRL + our RL vs.\\ SDRRL")],
+                                [("pam_ours", "pasmr", "PAM + our RL vs.\\ PAM + PASMR RL"), ("pam_ours", "pam", "PAM + our RL vs.\\ PAM")]]):
+        if gi:
+            T.append(r"\midrule")
+        for model, base, label in group:
+            T.append(f"{label:<38} & {ci_tex(*JC[(model, base, 'score')], True, 2)} \\\\")
+    T += [r"\bottomrule", r"\end{tabular}",
+          r"""\caption{Overall judge score of our model (left of ``vs.'') minus that of the baseline (right of ``vs.''),
+on the same 200 questions, with 95\% paired bootstrap confidence intervals (10{,}000 resamples).
+\textbf{Bold}: ours is better and the interval excludes 0.}""", r"\label{tab:judge_overall_ci}", r"\end{table}"]
+    return "\n".join(T) + "\n"
 
 
 def main():
@@ -187,9 +400,9 @@ def main():
         a = np.array([[r["sw_correct"] / r["n"], r["correct"] / r["n"], r["truncated"] / r["n"]] for r in rs])
         label = CONTROL[1] if m == CONTROL[0] else METHODS[m][0]
         per_seed.append(dict(method=m, label=label, dataset=d, seed=s, items=len(rs), samples_per_item=rs[0]["n"],
-                             **{k: round(v, 4) for k, v in metrics(a).items()},
-                             pass_any=round(100 * np.mean([r["correct"] > 0 for r in rs]), 4),
-                             pass_sw=round(100 * np.mean([r["sw_correct"] > 0 for r in rs]), 4),
+                             **metrics(a),
+                             pass_any=100 * np.mean([r["correct"] > 0 for r in rs]),
+                             pass_sw=100 * np.mean([r["sw_correct"] > 0 for r in rs]),
                              file=rs[0]["file"]))
     order = list(METHODS) + [CONTROL[0]]
     per_seed.sort(key=lambda r: (list(DATASETS).index(r["dataset"]), order.index(r["method"]), r["seed"]))
@@ -205,8 +418,8 @@ def main():
             row = dict(method=m, label=v[0]["label"], dataset=d, seeds=len(v))
             for k in METRICS + ["pass_any", "pass_sw"]:
                 x = np.array([r[k] for r in v], float)
-                row[k + "_mean"] = round(x.mean(), 4)
-                row[k + "_std"] = round(x.std(ddof=1), 4) if len(x) > 1 else ""
+                row[k + "_mean"] = x.mean()
+                row[k + "_std"] = x.std(ddof=1) if len(x) > 1 else ""
                 S[(m, d, k)] = (x.mean(), x.std(ddof=1) if len(x) > 1 else None)
             summary.append(row)
     write_csv("summary.csv", summary)
@@ -237,23 +450,24 @@ def main():
 
     # judge
     JD = load_judge()
-    rng = np.random.default_rng(BOOT_SEED)
     judge_rows, JR = [], {}
     for m in METHODS:
         ok = list(JD[m]["ok"].values())
         cor = [r for r in ok if r["rule_correct"]]
         wrong = [r for r in ok if not r["rule_correct"]]
-        sc, flu = mean_ci([r["score"] for r in ok], rng), mean_ci([r["swahili_fluency"] for r in ok], rng)
+        sc, flu = mean_ci([r["score"] for r in ok]), mean_ci([r["swahili_fluency"] for r in ok])
         errs = Counter(r["error_category"] for r in wrong)
         JR[m] = (sc, flu, ok)
         judge_rows.append(dict(
             method=m, label=METHODS[m][0], seed=42 if m != "untrained" else "-", judged=len(ok),
-            not_judged=len(JD[m]["all"]) - len(ok),
+            not_judged=N_JUDGE_ITEMS - len(ok),
+            **{f"err_{k}_pct": round(100 * sum(errs[c] for c in cats) / len(wrong), 6) for k, cats in ERROR_COLUMNS.items()},
+            unearned_of_correct=f"{sum(r['score'] <= 2 for r in cor)}/{len(cor)}",
             score_mean=round(sc[0], 3), score_ci_low=round(sc[1], 3), score_ci_high=round(sc[2], 3),
             fluency_mean=round(flu[0], 3), fluency_ci_low=round(flu[1], 3), fluency_ci_high=round(flu[2], 3),
-            rule_correct_pct=round(100 * len(cor) / len(ok), 1),
-            score_if_correct=round(np.mean([r["score"] for r in cor]), 3) if cor else "",
-            score_if_wrong=round(np.mean([r["score"] for r in wrong]), 3) if wrong else "",
+            rule_correct_pct=round(100 * len(cor) / len(ok), 6),
+            score_if_correct=round(np.mean([r["score"] for r in cor]), 4) if cor else "",
+            score_if_wrong=round(np.mean([r["score"] for r in wrong]), 4) if wrong else "",
             unearned_correct=sum(r["score"] <= 2 for r in cor),
             fluency_if_correct=round(np.mean([r["swahili_fluency"] for r in cor]), 3) if cor else "",
             score_dist_1to5=" ".join(str(sum(r["score"] == v for r in ok)) for v in range(1, 6)),
@@ -272,97 +486,25 @@ def main():
                                  ci_low=round(lo, 3), ci_high=round(hi, 3), items=n, significant=(lo > 0 or hi < 0)))
     write_csv("judge_ci.csv", judge_ci)
 
-    # LaTeX
-    tex = ["% Generated by results/final/make_tables.py -- do not edit by hand.",
-           "% needs \\usepackage{booktabs,graphicx}; define \\newcommand{\\ours}{our RL} (or similar)", ""]
-    best = {}
-    for g in GROUPS:
-        for d in DATASETS:
-            for k in METRICS:
-                vals = {m: S[(m, d, k)][0] for m in g}
-                pick = max if HIGHER_BETTER[k] else min
-                b = pick(vals.values())
-                for m in g:
-                    if abs(vals[m] - b) < 1e-9:
-                        best.setdefault((tuple(g), m, d, k), True)
-    tex += ["\\begin{table*}[t]", "\\centering", "\\resizebox{\\textwidth}{!}{%",
-            "\\begin{tabular}{lcccccccc}", "\\toprule",
-            " & \\multicolumn{4}{c}{AfriMGSM-sw} & \\multicolumn{4}{c}{MSVAMP-sw} \\\\",
-            "\\cmidrule(lr){2-5}\\cmidrule(lr){6-9}",
-            "Method & Sw acc $\\uparrow$ & Any acc $\\uparrow$ & Sw share $\\uparrow$ & Trunc $\\downarrow$ "
-            "& Sw acc $\\uparrow$ & Any acc $\\uparrow$ & Sw share $\\uparrow$ & Trunc $\\downarrow$ \\\\", "\\midrule"]
-    for gi, g in enumerate(GROUPS):
-        if gi:
-            tex.append("\\midrule")
-        for m in g:
-            cells = []
-            for d in DATASETS:
-                for k in METRICS:
-                    c = pm(*S[(m, d, k)])
-                    cells.append(f"\\textbf{{{c}}}" if best.get((tuple(g), m, d, k)) else c)
-            tex.append(f"{METHODS[m][0]} & " + " & ".join(cells) + " \\\\")
-    tex += ["\\bottomrule", "\\end{tabular}}",
-            "\\caption{Qwen3-4B, final checkpoints, mean$\\pm$std over seeds 42/43/44 (the untrained model is one "
-            "evaluation). AfriMGSM-sw TEST: 200 questions $\\times$ 12 sampled answers; MSVAMP-sw: 1000 $\\times$ 4; "
-            "temperature 1.0, top-p 0.95, thinking mode, 4096 new tokens. Sw acc: correct and $\\geq$70\\% of the prose "
-            "Swahili (lingua); Any acc: correct in any language; Sw share = Sw acc / Any acc; Trunc: answers cut at "
-            "the token budget. Bold: best within each block (the SDRRL row is repeated as the baseline of the second block).}",
-            "\\label{tab:main}", "\\end{table*}", ""]
-    tex += ["\\begin{table*}[t]", "\\centering", "\\resizebox{\\textwidth}{!}{%",
-            "\\begin{tabular}{lcccccccc}", "\\toprule",
-            " & \\multicolumn{4}{c}{AfriMGSM-sw} & \\multicolumn{4}{c}{MSVAMP-sw} \\\\",
-            "\\cmidrule(lr){2-5}\\cmidrule(lr){6-9}",
-            "Model vs.\\ baseline & $\\Delta$Sw acc & $\\Delta$Any acc & $\\Delta$Sw share & $\\Delta$Trunc "
-            "& $\\Delta$Sw acc & $\\Delta$Any acc & $\\Delta$Sw share & $\\Delta$Trunc \\\\", "\\midrule"]
-    for model, base in COMPARISONS:
-        cells = [ci_cell(*C[(model, base, d)][k], HIGHER_BETTER[k]) for d in DATASETS for k in METRICS]
-        tex.append(f"{METHODS[model][0]} vs.\\ {METHODS[base][0]} & " + " & ".join(cells) + " \\\\")
-    tex += ["\\bottomrule", "\\end{tabular}}",
-            "\\caption{Difference model $-$ baseline in points, with a 95\\% paired bootstrap interval over questions "
-            "(each question's rate averaged over the three seeds first; 10{,}000 resamples; Sw share resampled as a "
-            "ratio of means). Bold: the interval excludes 0 in the model's favour (for Trunc, lower is better).}",
-            "\\label{tab:ci}", "\\end{table*}", ""]
-    tex += ["\\begin{table}[t]", "\\centering", "\\resizebox{\\columnwidth}{!}{%", "\\begin{tabular}{lcccc}", "\\toprule",
-            "Method & Judge score (1--5) $\\uparrow$ & Sw fluency (1--5) $\\uparrow$ & Correct (\\%) & Unearned \\\\",
-            "\\midrule"]
-    for gi, g in enumerate([["untrained", "copsd", "sdrrl", "ours"], ["sdrrl_ours"], ["pam", "pasmr", "pam_ours"]]):
-        if gi:
-            tex.append("\\midrule")
-        for m in g:
-            sc, flu, ok = JR[m]
-            row = next(r for r in judge_rows if r["method"] == m)
-            star = "$^*$" if row["not_judged"] else ""
-            tex.append(f"{METHODS[m][0]}{star} & {sc[0]:.2f} {{\\scriptsize [{sc[1]:.2f}, {sc[2]:.2f}]}} & "
-                       f"{flu[0]:.2f} {{\\scriptsize [{flu[1]:.2f}, {flu[2]:.2f}]}} & {row['rule_correct_pct']:.1f} & "
-                       f"{row['unearned_correct']} \\\\")
-    tex += ["\\bottomrule", "\\end{tabular}}",
-            "\\caption{LLM judge (Claude Sonnet 4.6, rubric " + judge_rows[0]["rubric"] + "): seed 42, AfriMGSM-sw TEST, "
-            "200 questions, first sampled answer each. Judge score: 1--5 from a checklist of the reasoning; Sw fluency: "
-            "1--5. Brackets: 95\\% bootstrap interval over questions. Correct: rule-based answer check. Unearned: correct "
-            "answers the judge scored $\\leq$2. $^*$One answer refused by the judge (199 judged).}",
-            "\\label{tab:judge}", "\\end{table}", ""]
-    tex += ["\\begin{table}[t]", "\\centering", "\\resizebox{\\columnwidth}{!}{%", "\\begin{tabular}{lcc}", "\\toprule",
-            "Model vs.\\ baseline & $\\Delta$Judge score & $\\Delta$Sw fluency \\\\", "\\midrule"]
-    for model, base in COMPARISONS:
-        tex.append(f"{METHODS[model][0]} vs.\\ {METHODS[base][0]} & "
-                   f"{ci_cell(*JC[(model, base, 'score')], True, 2)} & {ci_cell(*JC[(model, base, 'swahili_fluency')], True, 2)} \\\\")
-    tex += ["\\bottomrule", "\\end{tabular}}",
-            "\\caption{LLM judge, model $-$ baseline on the same questions, 95\\% paired bootstrap interval. Bold: the "
-            "interval excludes 0 in the model's favour.}", "\\label{tab:judge-ci}", "\\end{table}"]
-    (OUT / "tables.tex").write_text("\n".join(tex) + "\n")
+    # judge-wide numbers for the captions
+    allj = [r for m in METHODS for r in JD[m]["ok"].values()]
+    corr = float(np.corrcoef([r["score"] for r in allj], [float(r["rule_correct"]) for r in allj])[0, 1])
+    rt = retest_stats()
+    write_csv("judge_extra.csv", [dict(score_vs_correct_pearson_r=round(corr, 4), **{f"retest_{k}": round(v, 4) for k, v in rt.items()})])
+    (OUT / "tables.tex").write_text(latex(S, C, JR, JC, {r["method"]: r for r in judge_rows}, corr, rt))
 
     # console summary
     for d, title in DATASETS.items():
         print(f"\n{title}\n| Method | seeds | Sw acc | Any acc | Sw share | Trunc |\n|---|---|---|---|---|---|")
         for r in summary:
             if r["dataset"] == d:
-                f = lambda k: f"{r[k + '_mean']:.1f}" + (f" ± {r[k + '_std']:.1f}" if r[k + "_std"] != "" else "")
+                f = lambda k: fx(r[k + "_mean"], 1) + (f" ± {fx(r[k + '_std'], 1)}" if r[k + "_std"] != "" else "")
                 print(f"| {r['label']} | {r['seeds']} | " + " | ".join(f(k) for k in METRICS) + " |")
     print("\n| Model vs. baseline | dataset | ΔSw acc | ΔAny acc | ΔSw share | ΔTrunc |\n|---|---|---|---|---|---|")
     for (model, base, d), res in C.items():
         ml = "SDRRL + our RL s42" if model == "sdrrl_ours@s42" else METHODS[model][0]
         bl = CONTROL[1] if base == CONTROL[0] else METHODS[base][0]
-        print(f"| {ml} vs. {bl} | {d} | " + " | ".join(f"{res[k][0]:+.1f} [{res[k][1]:.1f}, {res[k][2]:.1f}]" for k in METRICS) + " |")
+        print(f"| {ml} vs. {bl} | {d} | " + " | ".join(f"{num(res[k][0], 1, True)} [{fx(res[k][1], 1)}, {fx(res[k][2], 1)}]".replace("$-$", "-") for k in METRICS) + " |")
     print("\n| Method | judged | score | fluency | correct % | unearned |\n|---|---|---|---|---|---|")
     for r in judge_rows:
         print(f"| {r['label']} | {r['judged']} | {r['score_mean']:.2f} [{r['score_ci_low']:.2f}, {r['score_ci_high']:.2f}] | "

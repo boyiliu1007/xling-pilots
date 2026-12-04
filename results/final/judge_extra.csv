@@ -1,0 +1,2 @@
+score_vs_correct_pearson_r,retest_n,retest_score_identical_pct,retest_score_within1_pct,retest_weighted_kappa,retest_fluency_identical_pct
+0.9204,40,92.5,100.0,0.964,100.0

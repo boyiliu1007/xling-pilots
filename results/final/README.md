@@ -18,7 +18,8 @@ The script needs `lingua` (for `--recompute`) and `numpy`.
 | `ci.csv` | Paired bootstrap: model − baseline, 95% interval, for each comparison × dataset × metric. |
 | `judge.csv` | LLM-judge summary per method: score, fluency, correct %, unearned, error types, score distribution, cost. |
 | `judge_ci.csv` | Paired bootstrap of judge score and Swahili fluency, model − baseline. |
-| `tables.tex` | Main table, CI table, judge table, judge CI table. |
+| `judge_extra.csv` | Correlation of judge score with correctness; agreement of the 40-answer re-judge (identical score %, within 1 %, weighted κ, identical fluency %). |
+| `tables.tex` | The paper's seven tables (main, CI, SFT→RL, SFT→RL CI, judge analysis, overall judge score, overall judge score CI), in the paper's layout. Copy them from here instead of editing numbers by hand. |
 
 ## Setting
 
@@ -36,6 +37,7 @@ The script needs `lingua` (for `--recompute`) and `numpy`.
 - **Trunc**: % of answers cut off at the 4096-token budget. Lower is better.
 - **pass@n** (CSV only): % of questions with at least one correct answer among the n samples (Swahili-correct for `pass_sw`).
 - **mean ± std**: over the three training seeds (std with ddof = 1).
+- **Rounding**: every table is computed from unrounded values and rounded once, half up (48.75 → 48.8). The CSVs keep 4 decimals.
 - **CI**: paired bootstrap over questions. Each question's rate is first averaged over the three seeds; 10,000 resamples (seed 42). Sw share is resampled as a ratio of means. A difference is significant when the 95% interval excludes 0.
 - **LLM judge**:
   - Judge: Claude Sonnet 4.6 on Bedrock (`global.anthropic.claude-sonnet-4-6`), rubric `v3-e57b6f192c`, code in `votedistill/judge.py`.
@@ -43,6 +45,8 @@ The script needs `lingua` (for `--recompute`) and `numpy`.
   - Judge score: 1–5 from a checklist of the reasoning.
   - Swahili fluency: 1–5.
   - Unearned: correct answers that the judge scored ≤ 2.
+  - Error type: % of wrong answers by the judge's `error_category`. Loop / unfinished = `repetition_loop` + `unfinished`; the rest are arithmetic, answer mismatch and other.
+  - Judge-score and fluency intervals: bootstrap over questions, 10,000 resamples, seed 42.
   - The judge's own `language_primary` field is unreliable, so the language columns use lingua instead.
 
 ## Where the data is
