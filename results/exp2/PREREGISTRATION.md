@@ -1104,3 +1104,12 @@ Predictions (Swahili accuracy, AfriMGSM TEST, paired bootstrap, seeds averaged p
 (2) SDRRL -> D's RL (s42, 4096) − SDRRL at 8192 (s42) > 0, CI excludes 0: D's RL adds more than room to finish.
 Reading: if (2) fails (SDRRL at 8192 reaches SDRRL -> D's RL), the gain of D's RL on SDRRL is reported as finishing
 within the budget (shorter solutions), not as better solving.
+### 2026-12-04 — RESULT: D's RL as a second stage on SDRRL (entry 2026-11-29)
+AfriMGSM-sw TEST, Swahili accuracy, paired bootstrap (seeds averaged per item):
+(1) MET. SDRRL -> D's RL 61.6 ± 2.2 (3 seeds) vs SDRRL 48.8 ± 0.3: +12.8 [+10.5, +15.2] (any-language +9.6 [+7.3, +11.9]).
+    MSVAMP-sw 75.1 ± 1.3 vs 66.0 ± 0.3: +9.1 [+8.0, +10.3]. Truncation 34.0% -> 6.5%.
+(2) MET. SDRRL s42 at 8192 tokens: 53.0 (any 58.9, truncated 17.4%; +4.1 [+2.0, +6.2] over 4096).
+    SDRRL -> D's RL s42 (4096) − SDRRL s42 (8192) = +7.5 [+4.3, +10.7] (any +3.5 [+0.6, +6.5]): D's RL adds more
+    than room to finish.
+E / F reward ablations now with 3 seeds (lidonly s43, selfvotelid s43/s44 completed by Person C, Jeff's runs had
+stopped at steps 104 / 87 / 8; lidonly s44 is Jeff's run): D − E +18.6 [+15.1, +22.4], D − F +6.5 [+4.2, +8.9].
