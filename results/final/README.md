@@ -21,7 +21,7 @@ The script needs `lingua` (for `--recompute`) and `numpy`.
 | `judge_ci.csv` | Paired bootstrap of judge score and Swahili fluency, model − baseline. |
 | `judge_extra.csv` | Correlation of judge score with correctness; agreement of the 40-answer re-judge (identical score %, within 1 %, weighted κ, identical fluency %). |
 | `votes.csv` | One row per training question (2,805): how many of the 8 English answers agree, whether the question is used, whether the vote equals gold, and the label each vote-corruption run trained with. |
-| `tables.tex` | The paper's seven tables (main, CI, SFT→RL, SFT→RL CI, judge analysis, overall judge score, overall judge score CI), in the paper's layout. Copy them from here instead of editing numbers by hand. Then three label-source tables: own vote vs. gold labels vs. corrupted votes, its CIs, and vote agreement vs. gold. |
+| `tables.tex` | The paper's seven tables (main, CI, SFT→RL, SFT→RL CI, judge analysis, overall judge score, overall judge score CI), in the paper's layout. Copy them from here instead of editing numbers by hand. Then the label-source table: own vote vs. gold labels, with the CI as its last row (the corruption runs are in `ci.csv`, the vote agreement in `votes.csv`). |
 
 ## Setting
 

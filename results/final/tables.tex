@@ -272,8 +272,8 @@ on the same 200 questions, with 95\% paired bootstrap confidence intervals (10{,
 \midrule
 Own English vote (our method)            & 96.6 & 25.5{\scriptsize$\pm$0.6} & 26.6{\scriptsize$\pm$0.5} & 60.5{\scriptsize$\pm$1.8} & 61.1{\scriptsize$\pm$1.6} \\
 Gold answer + gold solution              & 100.0 & 26.7{\scriptsize$\pm$0.7} & 28.3{\scriptsize$\pm$0.7} & 59.6$^\dagger$ & 60.7$^\dagger$ \\
-Own vote, 20\% corrupted$^\ddagger$      & 77.2 & 25.7$^\dagger$ & 26.7$^\dagger$ & -- & -- \\
-Own vote, 40\% corrupted$^\ddagger$      & 57.9 & 23.6$^\dagger$ & 24.4$^\dagger$ & -- & -- \\
+\midrule
+Own vote $-$ gold                        & & $-$1.2 {\scriptsize [$-$2.6, 0.3]} & $-$1.7 {\scriptsize [$-$3.0, $-$0.4]} & +2.7 {\scriptsize [1.1, 4.3]}$^\dagger$ & +1.9 {\scriptsize [0.3, 3.4]}$^\dagger$ \\
 \bottomrule
 \end{tabular}}
 \caption{Where the answer label of our reward comes from (Qwen3-4B, gsm8k-mt3k, 300 steps, same reward and
@@ -281,56 +281,10 @@ settings otherwise). \textit{Own English vote}: our method, the majority answer 
 (used when $\geq$5 agree; 2,783 of 2,805 questions), with its own English solution for the number-overlap term.
 \textit{Gold}: the gold answer and the gold English solution instead (2,805 questions).
 \textit{Label = gold}: share of training questions whose label equals the gold answer.
-$^\ddagger$A seeded share of the questions gets the vote of another question with a different answer.
 Mean $\pm$ std over seeds 42/43/44; $^\dagger$seed 42 only. Final checkpoint, 4096-token budget;
-Sw acc and Any acc as in Table~\ref{tab:main}.}
+Sw acc and Any acc as in Table~\ref{tab:main}.
+Last row: difference in points with a 95\% paired bootstrap interval over test items (10{,}000 resamples;
+per-item scores averaged over the seeds both runs have). On MSVAMP-sw only seed 42 of the gold run exists, so the
+difference compares seed 42 of both runs (our method, seed 42: 62.3 Sw acc, 62.6 Any acc).}
 \label{tab:label_source}
-\end{table}
-
-\begin{table}[t]
-\centering
-\small
-\setlength{\tabcolsep}{3pt}
-\resizebox{\columnwidth}{!}{%
-\begin{tabular}{l cc cc}
-\toprule
-\multirow{2}{*}{Model vs.\ baseline} & \multicolumn{2}{c}{AfriMGSM-sw} & \multicolumn{2}{c}{MSVAMP-sw} \\
-\cmidrule(lr){2-3} \cmidrule(lr){4-5}
- & Sw acc & Any acc & Sw acc & Any acc \\
-\midrule
-our method vs.\ gold labels & $-$1.2 {\scriptsize [$-$2.6, 0.3]} & $-$1.7 {\scriptsize [$-$3.0, $-$0.4]} & +2.7 {\scriptsize [1.1, 4.3]} & +1.9 {\scriptsize [0.3, 3.4]} \\
-20\% corrupted vs.\ our method & +0.4 {\scriptsize [$-$1.6, 2.4]} & +0.6 {\scriptsize [$-$1.4, 2.6]} & -- & -- \\
-40\% corrupted vs.\ our method & $-$1.7 {\scriptsize [$-$3.5, 0.1]} & $-$1.7 {\scriptsize [$-$3.5, 0.1]} & -- & -- \\
-\bottomrule
-\end{tabular}}
-\caption{Differences in points (model $-$ baseline) with 95\% paired bootstrap intervals over test items
-(10{,}000 resamples), on the seeds both runs have: our method vs.\ gold labels on AfriMGSM-sw over seeds 42/43/44
-(per-item scores averaged over seeds), on MSVAMP-sw seed 42; the corrupted-vote runs vs.\ our method, seed 42.}
-\label{tab:label_source_ci}
-\end{table}
-
-\begin{table}[t]
-\centering
-\small
-\begin{tabular}{c r c r}
-\toprule
-English answers agreeing & Questions & Used & Vote = gold (\%) \\
-\midrule
-8/8 & 2{,}672 & yes & 97.8 \\
-7/8 & 58 & yes & 77.6 \\
-6/8 & 29 & yes & 55.2 \\
-5/8 & 24 & yes & 54.2 \\
-4/8 & 16 & no & 18.8 \\
-3/8 & 3 & no & 33.3 \\
-1/8 & 1 & no & 0.0 \\
-0/8 & 2 & no & 0.0 \\
-\midrule
-used ($\geq$5/8) & 2{,}783 & & 96.6 \\
-\bottomrule
-\end{tabular}
-\caption{Quality of the gold-free label: for each of the 2,805 training questions the model answers the
-original English question 8 times (thinking mode, temperature 0.6); the majority answer is the label when at least 5
-agree. \textit{Vote = gold}: share of those questions whose majority answer equals the gold answer (gold is used only
-for this check, never in training).}
-\label{tab:vote_agreement}
 \end{table}

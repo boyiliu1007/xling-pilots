@@ -430,73 +430,37 @@ def ci_plain(d, lo, hi, nd=1):
     return f"{num(d, nd, plus=True)} {{\\scriptsize [{num(lo, nd)}, {num(hi, nd)}]}}"
 
 
-def label_latex(S, C, V):
-    """Label-source tables: own English vote vs. gold labels vs. corrupted votes, and vote agreement vs. gold."""
+def label_latex(S, C, V, per_seed):
+    """Label-source table: our method (own English vote) vs. the same RL with gold labels, with the paired CI as the
+    last row. The corruption runs and the vote-agreement breakdown stay in ci.csv / votes.csv."""
     used = [v for v in V if v["used"] == "1"]
     acc = {"ours": 100 * np.mean([int(v["vote_equals_gold"]) for v in used]), "gold": 100.0}
-    for key in CORRUPTION:
-        acc[key] = 100 * np.mean([int(v[f"{key}_label_equals_gold"]) for v in used])
     T = [r"\begin{table}[t]", r"\centering", r"\small", r"\setlength{\tabcolsep}{4pt}", r"\resizebox{\columnwidth}{!}{%",
          r"\begin{tabular}{l c cc cc}", r"\toprule",
          r"\multirow{2}{*}{Training label} & Label & \multicolumn{2}{c}{AfriMGSM-sw} & \multicolumn{2}{c}{MSVAMP-sw} \\",
          r"\cmidrule(lr){3-4} \cmidrule(lr){5-6}",
          r" & = gold (\%) & Sw acc $\uparrow$ & Any acc $\uparrow$ & Sw acc $\uparrow$ & Any acc $\uparrow$ \\", r"\midrule"]
-    rows = [("ours", "Own English vote (our method)"), ("gold", "Gold answer + gold solution"),
-            ("cor02", "Own vote, 20\\% corrupted$^\\ddagger$"), ("cor04", "Own vote, 40\\% corrupted$^\\ddagger$")]
-    for m, label in rows:
-        cells = []
-        for d in DATASETS:
-            for k in ("sw_acc", "any_acc"):
-                if (m, d, k) not in S:
-                    cells.append("--")
-                    continue
-                c = cell(S, m, d, k, False)
-                cells.append(c + ("$^\\dagger$" if S[(m, d, k)][1] is None else ""))
+    for m, label in [("ours", "Own English vote (our method)"), ("gold", "Gold answer + gold solution")]:
+        cells = [cell(S, m, d, k, False) + ("$^\\dagger$" if S[(m, d, k)][1] is None else "")
+                 for d in DATASETS for k in ("sw_acc", "any_acc")]
         T.append(f"{label:<40} & {fx(acc[m], 1)} & " + " & ".join(cells) + " \\\\")
-    T += [r"\bottomrule", r"\end{tabular}}",
+    o42 = {r["metric"]: r["v"] for r in [dict(metric=k, v=x[k]) for x in per_seed
+                                       if x["method"] == "ours" and x["dataset"] == "msvamp" and str(x["seed"]) == "42"
+                                       for k in ("sw_acc", "any_acc")]}
+    ci = [ci_plain(*C[("ours", "gold", d)][k]) + ("$^\\dagger$" if d == "msvamp" else "")
+          for d in DATASETS for k in ("sw_acc", "any_acc")]
+    T += [r"\midrule", f"{'Own vote $-$ gold':<40} & & " + " & ".join(ci) + " \\\\",
+          r"\bottomrule", r"\end{tabular}}",
           r"""\caption{Where the answer label of our reward comes from (Qwen3-4B, gsm8k-mt3k, 300 steps, same reward and
 settings otherwise). \textit{Own English vote}: our method, the majority answer of the model's own 8 English answers
 (used when $\geq$5 agree; 2,783 of 2,805 questions), with its own English solution for the number-overlap term.
 \textit{Gold}: the gold answer and the gold English solution instead (2,805 questions).
 \textit{Label = gold}: share of training questions whose label equals the gold answer.
-$^\ddagger$A seeded share of the questions gets the vote of another question with a different answer.
 Mean $\pm$ std over seeds 42/43/44; $^\dagger$seed 42 only. Final checkpoint, 4096-token budget;
-Sw acc and Any acc as in Table~\ref{tab:main}.}""", r"\label{tab:label_source}", r"\end{table}", ""]
-    # CI
-    T += [r"\begin{table}[t]", r"\centering", r"\small", r"\setlength{\tabcolsep}{3pt}", r"\resizebox{\columnwidth}{!}{%",
-          r"\begin{tabular}{l cc cc}", r"\toprule",
-          r"\multirow{2}{*}{Model vs.\ baseline} & \multicolumn{2}{c}{AfriMGSM-sw} & \multicolumn{2}{c}{MSVAMP-sw} \\",
-          r"\cmidrule(lr){2-3} \cmidrule(lr){4-5}",
-          r" & Sw acc & Any acc & Sw acc & Any acc \\", r"\midrule"]
-    names = {"ours": "our method", "gold": "gold labels", "cor02": "20\\% corrupted", "cor04": "40\\% corrupted"}
-    for model, base in LABEL_COMPARISONS:
-        cells = []
-        for d in DATASETS:
-            for k in ("sw_acc", "any_acc"):
-                cells.append(ci_plain(*C[(model, base, d)][k]) if (model, base, d) in C else "--")
-        T.append(f"{names[model]} vs.\\ {names[base]} & " + " & ".join(cells) + " \\\\")
-    T += [r"\bottomrule", r"\end{tabular}}",
-          r"""\caption{Differences in points (model $-$ baseline) with 95\% paired bootstrap intervals over test items
-(10{,}000 resamples), on the seeds both runs have: our method vs.\ gold labels on AfriMGSM-sw over seeds 42/43/44
-(per-item scores averaged over seeds), on MSVAMP-sw seed 42; the corrupted-vote runs vs.\ our method, seed 42.}""",
-          r"\label{tab:label_source_ci}", r"\end{table}", ""]
-    # agreement
-    by = defaultdict(list)
-    for v in V:
-        by[int(v["top_votes"])].append(v)
-    T += [r"\begin{table}[t]", r"\centering", r"\small", r"\begin{tabular}{c r c r}", r"\toprule",
-          r"English answers agreeing & Questions & Used & Vote = gold (\%) \\", r"\midrule"]
-    for a in sorted(by, reverse=True):
-        g = by[a]
-        T.append(f"{a}/8 & {len(g):,} & {'yes' if any(v['used'] == '1' for v in g) else 'no'} & "
-                 f"{fx(100 * np.mean([int(v['vote_equals_gold']) for v in g]), 1)} \\\\".replace(",", "{,}"))
-    T += [r"\midrule",
-          f"used ($\\geq$5/8) & {len(used):,} & & {fx(acc['ours'], 1)} \\\\".replace(",", "{,}"),
-          r"\bottomrule", r"\end{tabular}",
-          r"""\caption{Quality of the gold-free label: for each of the 2,805 training questions the model answers the
-original English question 8 times (thinking mode, temperature 0.6); the majority answer is the label when at least 5
-agree. \textit{Vote = gold}: share of those questions whose majority answer equals the gold answer (gold is used only
-for this check, never in training).}""", r"\label{tab:vote_agreement}", r"\end{table}"]
+Sw acc and Any acc as in Table~\ref{tab:main}.
+Last row: difference in points with a 95\% paired bootstrap interval over test items (10{,}000 resamples;
+per-item scores averaged over the seeds both runs have). On MSVAMP-sw only seed 42 of the gold run exists, so the
+difference compares seed 42 of both runs (our method, seed 42: """ + f"{fx(o42['sw_acc'], 1)} Sw acc, {fx(o42['any_acc'], 1)} Any acc" + """).}""", r"\label{tab:label_source}", r"\end{table}"]
     return "\n".join(T) + "\n"
 
 
@@ -611,7 +575,7 @@ def main():
     rt = retest_stats()
     write_csv("judge_extra.csv", [dict(score_vs_correct_pearson_r=round(corr, 4), **{f"retest_{k}": round(v, 4) for k, v in rt.items()})])
     V = load_votes("--votes" in sys.argv)
-    tex = latex(S, C, JR, JC, {r["method"]: r for r in judge_rows}, corr, rt) + "\n" + label_latex(S, C, V)
+    tex = latex(S, C, JR, JC, {r["method"]: r for r in judge_rows}, corr, rt) + "\n" + label_latex(S, C, V, per_seed)
     (OUT / "tables.tex").write_text(tex)
 
     # console summary
