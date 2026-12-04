@@ -1,0 +1,53 @@
+{
+  "model": "Qwen/Qwen3-4B",
+  "method": "PASMR stage 2, self-feedback RL (pasmr/srl.py)",
+  "doc": "PASMR stage 2, self-feedback RL (SRL), in Experiment 2's setting.\n\nPer step, PROMPTS_PER_STEP RL-half questions x 1 sample (the authors' n_samples_per_prompt 1, train batch 128):\n  1. the policy answers the Swahili question (Experiment 2's student prompt, thinking mode, T 1.0, top-p 1.0,\n     MAX_TOKENS); the answer should start with <translation_start> English question <translation_end>;\n  2. the pivot English question is fed back to the current policy (the English prompt of the English vote, thinking\n     mode, same sampling, EN_MAX_TOKENS = 8192) for an English answer A_En;\n  3. F = 1 if the Swahili answer A_T equals A_En, 0.1 if they differ (or A_En is missing), 0 on a format error (no\n     pivot, or no finished boxed Swahili answer). Answers compared like every Experiment 2 reward (_same);\n  4. REINFORCE++ (as the authors' OpenRLHF run): F normalised over the batch (--normalize_reward), per-token rewards\n     r_i = -KL_COEF * (log pi(a_i) - log pi_PAM(a_i)) with F added at the last token, returns G_i = sum_{k>=i}\n     GAMMA^(k-i) r_k, advantages whitened over all tokens of the batch; loss = -mean over tokens of A_i log pi(a_i);\n     one optimizer step per batch, so the PPO ratio is 1 and its clip is inactive.\nThe policy starts from the PAM checkpoint of the same data and seed; PAM is also the KL reference (its LoRA weights are\nswapped in for the reference pass). Deviations from the paper (PREREGISTRATION 2026-11-22 PASMR entry): GAMMA 1.0\n(paper 0.99: with 1-2k-token thinking outputs 0.99^L leaves early tokens no reward), LoRA lr 5e-6 (authors 5e-7 full\nfine-tuning; same 10x mapping as Experiment 2's other runs), boxed answers instead of '###', token caps 4096 / 8192\n(set by the 2026-11-24 cap rule), thinking mode, 300 steps of 128 prompts (= D's 38,400 rollouts) on the RL half.\nRun name: pasmr__<data>__exact[__q<n>-steps<n>]__s<seed> (the optional variant only for smoke tests).\n",
+  "data": "gsm8k-mt3k",
+  "questions": 1403,
+  "question_set": "RL half (pasmr/data.py split.json)",
+  "steps": 300,
+  "prompts_per_step": 128,
+  "samples_per_prompt": 1,
+  "max_tokens": 4096,
+  "en_max_tokens": 8192,
+  "temperature": 1.0,
+  "top_p": 1.0,
+  "lr": 5e-06,
+  "kl_coef": 0.01,
+  "gamma": 1.0,
+  "max_grad_norm": 1.0,
+  "rewards": {
+    "agree": 1.0,
+    "disagree": 0.1,
+    "format": 0.0
+  },
+  "init_and_kl_reference": {
+    "run": "pasmr-pam__gsm8k-mt3k__exact__s44",
+    "step": 92,
+    "adapter": "/data/user_data/boyil2/votedistill_ckpt/exp2_qwen3-4b/pasmr-pam__gsm8k-mt3k__exact__s44/step-92/adapter"
+  },
+  "seed": 44,
+  "lora": {
+    "lora_r": 64,
+    "lora_alpha": 128,
+    "lora_target_modules": [
+      "q_proj",
+      "k_proj",
+      "v_proj",
+      "o_proj",
+      "gate_proj",
+      "up_proj",
+      "down_proj"
+    ]
+  },
+  "versions": {
+    "python": "3.11.17",
+    "torch": "2.14.0",
+    "vllm": "0.33.0",
+    "transformers": "5.20.2",
+    "datasets": "5.1.0",
+    "peft": "0.21.2",
+    "math-verify": "0.9.0"
+  },
+  "created": "2026-11-30T20:12:16"
+}

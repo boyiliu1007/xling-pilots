@@ -779,3 +779,10 @@ PAM s42 (92 steps, 709 examples), 64 RL-half questions, T 1.0, 8192-token cap: S
 (78% < 80% within 4096). PASMR SRL runs with 4096 / 8192; PAM -> D's RL with -len4096
 (`grpo__gsm8k-mt3k__exact__votelidref-lr5e-6-q16-steps300-initpasmrpam-len4096-rlhalf__s42`). Even at 4096 about two
 thirds of PAM's Swahili answers are unfinished at the start, so both RL runs begin with mostly zero answer reward.
+### 2026-12-04 — RESULT: PAM -> D's RL vs PASMR, three seeds (prediction recorded 2026-11-25)
+AfriMGSM-sw TEST, paired bootstrap (seeds 42-44 averaged per item):
+Swahili accuracy: PAM -> D's RL 39.2 ± 2.5 vs PASMR 0.0 ± 0.0: +39.2 [+34.0, +44.4] — MET (CI excludes 0).
+Any-language accuracy: 40.4 ± 2.5 vs 29.2 ± 0.6: +11.1 [+7.3, +15.2] — NOT MET (predicted within ±5; D's RL is better).
+PASMR's SRL stage moves all outputs to English (no language term in its reward); truncation 11.9% vs 14.1%
+(PASMR finishes slightly more: +2.2 [+0.2, +4.2] for D's RL). MSVAMP-sw: Swahili +69.3 [+67.2, +71.3],
+any-language +8.7 [+6.9, +10.6]. PAM -> D's RL drops PAM's English pivot (present in 4% of outputs vs 100% for PAM).
