@@ -1113,3 +1113,12 @@ AfriMGSM-sw TEST, Swahili accuracy, paired bootstrap (seeds averaged per item):
     than room to finish.
 E / F reward ablations now with 3 seeds (lidonly s43, selfvotelid s43/s44 completed by Person C, Jeff's runs had
 stopped at steps 104 / 87 / 8; lidonly s44 is Jeff's run): D − E +18.6 [+15.1, +22.4], D − F +6.5 [+4.2, +8.9].
+
+## 2026-12-04 — gold-label runs rerun by us, for MSVAMP on every seed (before any result)
+The label-source table (our method vs. the same RL with gold answer + gold solution, `goldlidref`) has MSVAMP-sw for
+seed 42 only: the seed-43/44 checkpoints are in another user's directory. We retrain `goldlidref` (lr 5e-6, q16, 300
+steps) for seeds 42/43/44 under the name suffix `-len2048` (the default rollout cap, so the configuration is identical
+and Jeff's run directories are not overwritten), then evaluate each final checkpoint on AfriMGSM-sw TEST and MSVAMP-sw
+with the usual protocol. The table then uses these three runs for both datasets. Analysis unchanged: our method −
+gold, paired item bootstrap over seed-averaged items. Reproducibility check: our seed 42 vs. Jeff's seed 42 on
+AfriMGSM-sw (26.1 Swahili accuracy); expected within run-to-run noise (about ±1.5 points), not identical (vLLM sampling).
