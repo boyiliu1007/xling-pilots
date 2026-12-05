@@ -1,0 +1,5 @@
+before,after,items,correct_before,correct_after,fixed,fixed_from_Loop / unfinished,fixed_from_Misread,fixed_from_Wrong method,fixed_from_Incoherent,fixed_from_Other,broken,broken_to_Loop / unfinished,broken_to_Misread,broken_to_Wrong method,broken_to_Incoherent,broken_to_Other,both_wrong,both_wrong_same_category
+SDRRL,SDRRL + our RL,200,109,120,25,5,12,2,0,6,14,2,5,5,0,2,66,33
+PAM,PAM + our RL,200,45,80,47,6,27,6,2,6,12,1,2,8,0,1,108,33
+PAM,PAM + PASMR RL,200,45,55,26,2,17,4,2,1,16,0,16,0,0,0,129,63
+Untrained,our method,200,31,49,28,11,2,12,1,2,10,0,1,6,1,2,141,58

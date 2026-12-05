@@ -97,3 +97,16 @@ Other judge files:
 - **Where the data came from**: this branch starts from `boyi/baselines` and adds files from two other branches:
   - the PAM / PASMR / PAM + our RL evaluations from `boyi/pasmr`;
   - `results/judge/` and `votedistill/judge.py` from `boyi/llm-judge`.
+
+## Qualitative analysis (`qualitative/`)
+
+`BASE_MODEL=Qwen/Qwen3-4B python results/final/qualitative/make_qualitative.py` (add `--recompute` to redo the per-answer text checks). CPU only; it uses the eval and judge files above.
+
+| File | Contents |
+|---|---|
+| `reasoning.csv` | The proposal's analysis: correct/wrong reasoning × correct/wrong answer per method. From the LLM judge (seed 42, first answer): correct reasoning = understood the problem and every step correct, with at most one small slip (`main`) or none (`strict`). |
+| `transitions.csv` | Same question, before → after an RL stage (SDRRL → + our RL, PAM → + our RL, PAM → + PASMR RL, untrained → our method): fixed, broken, by the judge's error category. |
+| `degeneration.csv` | All 12 answers × 3 seeds on AfriMGSM: truncation, loops (a 10-word sequence repeated ≥ 4 times and cut off), top-word share, Swahili share of the thinking and of the final answer, answers that pass the Swahili check but fail the distinct-function-word check, median length. |
+| `outputs.csv` | The per-answer checks behind `degeneration.csv`. |
+| `examples.md`, `candidates.csv` | One worked example per fixed rule (finishes instead of looping, switches to Swahili, remaining failure, regression, PASMR pivot misread vs. ours), with the Swahili and English question, both answers and the judge's comments; every candidate in the CSV. |
+| `tables.tex` | Reasoning × answer, degeneration, and transition tables. |

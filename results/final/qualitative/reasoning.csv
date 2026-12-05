@@ -1,0 +1,17 @@
+method,label,definition,judged,correct_reasoning_correct_answer,wrong_reasoning_correct_answer,correct_reasoning_wrong_answer,wrong_reasoning_wrong_answer,crca_pct,wrca_pct,crwa_pct,wrwa_pct
+untrained,Untrained,main,200,21,10,0,169,10.5,5.0,0.0,84.5
+untrained,Untrained,strict,200,21,10,0,169,10.5,5.0,0.0,84.5
+copsd,COPSD (L3),main,199,2,15,0,182,1.0050251256281406,7.5376884422110555,0.0,91.4572864321608
+copsd,COPSD (L3),strict,199,2,15,0,182,1.0050251256281406,7.5376884422110555,0.0,91.4572864321608
+sdrrl,SDRRL,main,200,107,2,4,87,53.5,1.0,2.0,43.5
+sdrrl,SDRRL,strict,200,107,2,3,88,53.5,1.0,1.5,44.0
+ours,our method,main,200,36,13,1,150,18.0,6.5,0.5,75.0
+ours,our method,strict,200,35,14,0,151,17.5,7.0,0.0,75.5
+sdrrl_ours,SDRRL + our RL,main,200,118,2,4,76,59.0,1.0,2.0,38.0
+sdrrl_ours,SDRRL + our RL,strict,200,116,4,2,78,58.0,2.0,1.0,39.0
+pam,PAM,main,200,42,3,3,152,21.0,1.5,1.5,76.0
+pam,PAM,strict,200,41,4,3,152,20.5,2.0,1.5,76.0
+pasmr,PAM + PASMR RL,main,200,43,12,1,144,21.5,6.0,0.5,72.0
+pasmr,PAM + PASMR RL,strict,200,43,12,1,144,21.5,6.0,0.5,72.0
+pam_ours,PAM + our RL,main,200,76,4,2,118,38.0,2.0,1.0,59.0
+pam_ours,PAM + our RL,strict,200,73,7,2,118,36.5,3.5,1.0,59.0
