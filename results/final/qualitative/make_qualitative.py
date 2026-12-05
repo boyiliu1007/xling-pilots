@@ -208,7 +208,7 @@ def reasoning_latex(rd):
           r"""\caption{Reasoning versus answer (\% of answers; LLM judge, seed 42, first sampled answer of each of the
 200 AfriMGSM-sw questions). \textit{Correct answer}: rule-based grader. \textit{Correct reasoning}: the judge says the
 model understood the problem and every needed step is correct, allowing at most one small slip (one arithmetic, unit
-or rounding error). Requiring no slip at all changes no cell by more than 1.5 points (\texttt{reasoning.csv}).
+or rounding error). Requiring no slip at all changes no cell by more than 1.5 points.
 $^*$One answer refused by the judge (199 judged).}""", r"\label{tab:qual_reasoning}", r"\end{table}", ""]
     return T
 
